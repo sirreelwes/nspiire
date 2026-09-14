@@ -83,5 +83,14 @@ export const config = {
   // Everything except Next's own assets and the favicon. Gating by exclusion
   // so a new route is private by default — the opposite mistake (a new page
   // added to an allowlist-by-omission) is the one that leaks a roster.
-  matcher: ["/((?!_next/static|_next/image|icon.svg|favicon.ico).*)"],
+  //
+  // opengraph-image belongs here with the favicon rather than in PUBLIC_PATHS:
+  // it is a metadata file convention, not a page, and Next spells its URL
+  // differently between dev and build (a ?hash today, a /segment if it ever
+  // grows generateImageMetadata). The bare prefix covers every spelling. It
+  // has to be reachable anonymously or the link preview silently dies —
+  // Apple's scraper follows the redirect, finds /login, and shows a bare URL.
+  matcher: [
+    "/((?!_next/static|_next/image|icon.svg|favicon.ico|opengraph-image).*)",
+  ],
 };
