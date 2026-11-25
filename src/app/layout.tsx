@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Jost } from "next/font/google";
 import "./globals.css";
 
@@ -30,6 +30,16 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
   },
+  /* Added to the home screen, this is the name under the icon, and what tells
+     iOS to launch the app standalone instead of handing it back to Safari with
+     its chrome. The icon itself is apple-icon.tsx; the Android side of the same
+     thing is manifest.ts, which Next links from every page. */
+  appleWebApp: {
+    capable: true,
+    title: "Nspiire",
+    /* Light bar, dark text — the signed-in surfaces are set on white. */
+    statusBarStyle: "default",
+  },
   twitter: {
     /* Without this X renders the small square thumbnail instead of the banner.
        No twitter:image — X falls back to og:image, and one card to keep is
@@ -38,6 +48,16 @@ export const metadata: Metadata = {
     title: "Nspiire — This is a big deal.",
     description: "Your AI agent. Fire your manager, keep the 20%.",
   },
+};
+
+/* The browser's own chrome, tinted to the page's ground so a phone shows one
+   continuous colour rather than a white bar over a dark page. The installed
+   app takes theme_color from manifest.ts instead, which cannot vary by theme. */
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

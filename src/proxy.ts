@@ -90,7 +90,14 @@ export const config = {
   // grows generateImageMetadata). The bare prefix covers every spelling. It
   // has to be reachable anonymously or the link preview silently dies —
   // Apple's scraper follows the redirect, finds /login, and shows a bare URL.
+  //
+  // The home-screen icons are here for the same reason, and it is the same
+  // silent failure: iOS fetches apple-icon and Android fetches
+  // manifest.webmanifest and the /app-icon PNGs it names before anyone has a
+  // session, and a redirect to /login does not read as an error — the phone
+  // just installs a blank tile. None of the four says anything a roster
+  // wouldn't put on the marketing page.
   matcher: [
-    "/((?!_next/static|_next/image|icon.svg|favicon.ico|opengraph-image).*)",
+    "/((?!_next/static|_next/image|icon.svg|favicon.ico|opengraph-image|apple-icon|manifest.webmanifest|app-icon/).*)",
   ],
 };
