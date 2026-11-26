@@ -19,7 +19,7 @@
      values because the same veil does opposite things: on black it mutes a
      tile, on white it bleaches one, and 55% white left the wall looking like
      a laundry pile. See components/TileWall.tsx. */
-  --wall-veil: 26%;
+  --wall-veil: 16%;
   /* Two of the three tiles in each run are held back so the wall has a
      rhythm. On white, holding a tile back means bleaching it, so the light
      values barely move; on black it means letting it sink, which is the
@@ -27,16 +27,16 @@
   --wall-dim-a: 0.94;
   --wall-dim-b: 0.98;
   /* Size of the clear core the page's own ground holds in the middle. */
-  --wall-core: 60% 72%;
+  --wall-core: 54% 64%;
 }
 
 /* A phone is one tile wide either side of the text, so the core has to be
-   wider than the screen and the veil has to work harder — at 26% the
-   wordmark was sitting on a gradient instead of on the page. */
+   wider than the screen and the veil has to work harder — left at the
+   desktop values the wordmark sat on a gradient instead of on the page. */
 @media (max-width: 639px) {
   :root {
-    --wall-veil: 46%;
-    --wall-core: 135% 74%;
+    --wall-veil: 34%;
+    --wall-core: 120% 60%;
   }
 }
 
@@ -56,7 +56,7 @@
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
-    --wall-veil: 55%;
+    --wall-veil: 38%;
     --wall-dim-a: 0.74;
     --wall-dim-b: 0.88;
   }
@@ -64,7 +64,7 @@
 
 @media (prefers-color-scheme: dark) and (max-width: 639px) {
   :root {
-    --wall-veil: 70%;
+    --wall-veil: 58%;
   }
 }
 
@@ -105,5 +105,61 @@ body {
     height: 1px;
     width: 2.5rem;
     background: var(--logo-accent);
+  }
+}
+
+/**
+ * The home page wall's drift.
+ *
+ * A row holds its tiles twice over and slides by exactly half its own width,
+ * so the second copy lands where the first began and the loop has no seam.
+ * The bob is a separate element wrapping the row: two transforms on one node
+ * would overwrite each other, and nesting them is cheaper than composing a
+ * single keyframe per row.
+ *
+ * Transform-only, so both run on the compositor and neither triggers layout
+ * or paint on the page in front of them.
+ */
+@keyframes wall-slide {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes wall-bob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, var(--wall-bob-distance, 12px), 0);
+  }
+}
+
+@layer utilities {
+  .wall-row {
+    animation-name: wall-slide;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    will-change: transform;
+  }
+
+  .wall-bob {
+    animation-name: wall-bob;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    will-change: transform;
+  }
+}
+
+/* Motion that nobody asked for, for somebody it can make ill. The wall still
+   renders — it just stops moving. */
+@media (prefers-reduced-motion: reduce) {
+  .wall-row,
+  .wall-bob {
+    animation: none;
   }
 }
