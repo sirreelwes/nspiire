@@ -14,6 +14,30 @@
      have. The previous per-theme pair is gone for exactly that reason: lifting
      for contrast is what walked the dark variant into crimson. */
   --logo-accent: #bf5700;
+
+  /* How hard the home page's tile wall is veiled by the page ground. Two
+     values because the same veil does opposite things: on black it mutes a
+     tile, on white it bleaches one, and 55% white left the wall looking like
+     a laundry pile. See components/TileWall.tsx. */
+  --wall-veil: 26%;
+  /* Two of the three tiles in each run are held back so the wall has a
+     rhythm. On white, holding a tile back means bleaching it, so the light
+     values barely move; on black it means letting it sink, which is the
+     effect worth having. */
+  --wall-dim-a: 0.94;
+  --wall-dim-b: 0.98;
+  /* Size of the clear core the page's own ground holds in the middle. */
+  --wall-core: 60% 72%;
+}
+
+/* A phone is one tile wide either side of the text, so the core has to be
+   wider than the screen and the veil has to work harder — at 26% the
+   wordmark was sitting on a gradient instead of on the page. */
+@media (max-width: 639px) {
+  :root {
+    --wall-veil: 46%;
+    --wall-core: 135% 74%;
+  }
 }
 
 @theme inline {
@@ -32,6 +56,15 @@
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+    --wall-veil: 55%;
+    --wall-dim-a: 0.74;
+    --wall-dim-b: 0.88;
+  }
+}
+
+@media (prefers-color-scheme: dark) and (max-width: 639px) {
+  :root {
+    --wall-veil: 70%;
   }
 }
 
