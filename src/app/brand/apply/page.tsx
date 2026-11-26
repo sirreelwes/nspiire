@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/Logo";
 import { arch } from "@/components/Button";
+import { FormGate } from "@/components/FormGate";
 import { brandApply } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,13 @@ const MESSAGES: Record<string, string> = {
   email: "Enter a valid work email.",
   short: "Use at least 12 characters.",
   exists: "You're already on the list with that email — sign in instead.",
+  // One message for every bot check, never the name of the one that fired:
+  // telling a machine which field caught it is a free lesson in what to leave
+  // alone next time. A person reads a way through instead of a dead end.
+  blocked:
+    "That didn't go through. Try once more — and if it happens again, email wes@vermardesign.com and we'll put you on the list ourselves.",
+  throttled:
+    "Several sign-ups have come from your connection in the last hour. Give it a little while, or email wes@vermardesign.com.",
 };
 
 /**
@@ -49,6 +57,7 @@ export default async function BrandApplyPage(
       )}
 
       <form action={brandApply} className="mt-8 flex flex-col gap-4">
+        <FormGate retry={typeof error === "string"} />
         <label className="flex flex-col gap-2">
           <span className="text-base font-medium">Company</span>
           <input name="companyName" required autoFocus className={field} />

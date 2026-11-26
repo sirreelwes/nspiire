@@ -11,6 +11,7 @@ import {
   requireActiveBrand,
   requireBrandAccount,
 } from "@/lib/auth/brand";
+import { checkSignupGate, recordSignup } from "@/lib/signup/gate";
 
 /**
  * Brands joining the interest list, signing in, and asking for a creator.
@@ -25,6 +26,16 @@ import {
  */
 
 const MIN_PASSWORD = 12;
+
+/**
+ * A ceiling on the two fields that had none.
+ *
+ * Every other free-text field here is already sliced; companyName and
+ * contactName went straight into the row at whatever length arrived, which is
+ * a page of prose in the operator console for the cost of one POST. Longer
+ * than this is not a company's name.
+ */
+const MAX_NAME = 200;
 
 function text(form: FormData, key: string): string {
   const v = form.get(key);
@@ -47,8 +58,16 @@ export async function brandApply(form: FormData): Promise<void> {
   // as a brief; everything else about the account is the same.
   const kind = form.get("kind") === "MUSIC" ? "MUSIC" : "BRAND";
   const back = kind === "MUSIC" ? "/music" : "/brand/apply";
-  const companyName = text(form, "companyName");
-  const contactName = text(form, "contactName");
+
+  // Before anything a person could get wrong. Registration stays public — the
+  // gate on this product is membership, not registration — but every row in
+  // this table arrived from a bot, and the demand signal it exists to collect
+  // is worth nothing if it is not written by people. See lib/signup/gate.ts.
+  const gate = await checkSignupGate(form);
+  if (gate !== "ok") redirect(`${back}?error=${gate}`);
+
+  const companyName = text(form, "companyName").slice(0, MAX_NAME);
+  const contactName = text(form, "contactName").slice(0, MAX_NAME);
   const email = text(form, "email").toLowerCase();
   const website = text(form, "website");
   const lookingFor = text(form, "lookingFor").slice(0, 500);
@@ -85,6 +104,10 @@ export async function brandApply(form: FormData): Promise<void> {
       // PENDING by default — on the list, not a member.
     },
   });
+
+  // Counted toward the hour, so the ceiling limits sign-ups and not only the
+  // attempts that were already refused.
+  await recordSignup();
 
   await setSession(account.id);
   revalidatePath("/brands");

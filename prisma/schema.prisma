@@ -380,6 +380,35 @@ enum AccountKind {
   MUSIC
 }
 
+/// One go at the brand sign-up form, kept so there is a ceiling on them.
+///
+/// A table rather than a counter in memory. On Vercel an in-memory counter is
+/// per lambda instance, so the real limit becomes "three times however many
+/// instances the traffic spins up" — the operator gate says the same about its
+/// own login. Postgres is already in the request path and this is one indexed
+/// count.
+///
+/// No account, no email, no raw IP: the address is an HMAC, because the
+/// ceiling needs to recognise a repeat visitor, not to know who they are.
+/// Storing the address itself would turn this into a log of everyone who ever
+/// opened the sign-up page, for a feature that works just as well without it.
+///
+/// Rows outlive the hour they are counted in — a week, pruned on write. The
+/// hour is the limit; the week is the evidence. Without it the only way to
+/// answer "is this still happening" is to watch BrandAccount fill up again,
+/// which is how the first eight rows got in.
+model SignupAttempt {
+  id     String @id @default(cuid())
+  ipHash String
+  /// Which check turned it away, or "ok". Says which defence is doing the work
+  /// and whether the shape of the traffic has changed. See lib/signup/gate.ts.
+  outcome   String
+  createdAt DateTime @default(now())
+
+  @@index([ipHash, createdAt])
+  @@index([createdAt])
+}
+
 /// One song a manager wants creators to use. Free text on purpose, like the
 /// demand fields on the account: the brief managers actually send is a link,
 /// a one-line feeling, a posting window and a count. An interest in a creator

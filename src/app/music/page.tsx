@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/Logo";
 import { SubmitButton } from "@/components/SubmitButton";
+import { FormGate } from "@/components/FormGate";
 import { brandApply } from "@/app/brand/actions";
 import { SoundBriefFields } from "@/app/brand/sound-brief-fields";
 
@@ -15,6 +16,12 @@ const MESSAGES: Record<string, string> = {
   short: "Use at least 12 characters.",
   exists: "You're already on the list with that email — sign in instead.",
   track: "I need the artist's name and a link to the song.",
+  // Same wording as /brand/apply, and the same reason: one message for every
+  // bot check, never the name of the one that fired.
+  blocked:
+    "That didn't go through. Try once more — and if it happens again, email wes@vermardesign.com and we'll put you on the list ourselves.",
+  throttled:
+    "Several sign-ups have come from your connection in the last hour. Give it a little while, or email wes@vermardesign.com.",
 };
 
 /**
@@ -58,6 +65,7 @@ export default async function MusicPage(props: PageProps<"/music">) {
 
       <form action={brandApply} className="mt-8 flex flex-col gap-4">
         <input type="hidden" name="kind" value="MUSIC" />
+        <FormGate retry={typeof error === "string"} />
 
         <label className="flex flex-col gap-2">
           <span className="text-base font-medium">Management company or label</span>
