@@ -191,6 +191,13 @@ model Deal {
   contracts     Contract[]
   deliverables  Deliverable[]
   invoices      Invoice[]
+
+  // Where this deal came from, when it was born of a mutual yes on one of the
+  // two-sided surfaces rather than from Scout. At most one is ever set, and a
+  // deal typed in at /deals/new has neither.
+  fromApplication CallApplication?
+  fromInterest    BrandInterest?
+
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 }
@@ -460,6 +467,15 @@ model BrandInterest {
 
   status     InterestStatus @default(SENT)
   decidedAt  DateTime?
+
+  /// The deal this acceptance became, once an operator converted it. Null
+  /// while it is still owed — and this column, rather than an inference from
+  /// timestamps, is what says the hand-off happened. Without it a converted
+  /// acceptance either reappears in the queue for ever or a second, genuine
+  /// campaign with the same brand silently never appears at all.
+  dealId     String?        @unique
+  deal       Deal?          @relation(fields: [dealId], references: [id])
+
   createdAt  DateTime       @default(now())
 
   @@unique([brandAccountId, creatorId])
@@ -558,6 +574,12 @@ model CallApplication {
 
   status    ApplicationStatus @default(RAISED)
   decidedAt DateTime?
+
+  /// The deal this choice became, once an operator converted it. Null while it
+  /// is still owed. Same reasoning as BrandInterest.dealId.
+  dealId    String?           @unique
+  deal      Deal?             @relation(fields: [dealId], references: [id])
+
   createdAt DateTime          @default(now())
 
   @@unique([callId, creatorId])

@@ -6,6 +6,8 @@ import { ConsoleNav } from "@/components/ConsoleNav";
 import { prisma, hasDatabase } from "@/lib/prisma";
 import { DEAL_FLOW, type DealState } from "@/lib/deals/stateMachine";
 import { ASIDE, PIPELINE, STATE_LABELS } from "@/lib/deals/labels";
+import { ErrorBanner } from "@/app/deals/ui";
+import { convertHand, convertInterest } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,34 @@ const GATES = [
 
 type Counts = Partial<Record<DealState, number>>;
 
+/**
+ * A mutual yes with no deal behind it yet.
+ *
+ * Two shapes reach the same place: a brand choosing a hand on its call, and a
+ * creator accepting a brand that found them on the roster. Both told the other
+ * side that Iris would come back with terms, so both are owed work — and until
+ * this list existed, neither appeared anywhere an operator looks.
+ */
+type Waiting = {
+  kind: "hand" | "interest";
+  id: string;
+  creatorId: string;
+  creatorName: string;
+  company: string;
+  what: string;
+  aside: string | null;
+  decidedAt: Date | null;
+};
+
+/** How long this has been owed. Days, because hours would imply a promise. */
+function agreedWhen(at: Date | null): string {
+  if (!at) return "Agreed, date unknown";
+  const days = Math.floor((Date.now() - at.getTime()) / 86_400_000);
+  if (days <= 0) return "Agreed today";
+  if (days === 1) return "Agreed yesterday";
+  return `Agreed ${days} days ago`;
+}
+
 /* Onboarding is an OPERATOR action — it adds a creator to the roster — so it
    sits with the page title rather than in ConsoleNav, which is for moving
    between pages rather than doing things. */
@@ -28,25 +58,89 @@ const ONBOARD_BUTTON = arch("primary", "md");
 async function load() {
   if (!hasDatabase) return { ready: false as const };
   try {
-    const [grouped, creatorCount, recent, creators] = await Promise.all([
-      prisma.deal.groupBy({ by: ["state"], _count: { _all: true } }),
-      prisma.creator.count(),
-      prisma.deal.findMany({
-        orderBy: { updatedAt: "desc" },
-        take: 8,
-        include: { brand: true, creator: true },
-      }),
-      // Audience numbers live here now rather than on the creator's own page:
-      // that page is a handshake, and a wall of stats above the shortlist made
-      // it a report instead of a conversation.
-      prisma.creator.findMany({
-        orderBy: { name: "asc" },
-        include: { socials: true },
-      }),
-    ]);
+    const [grouped, creatorCount, recent, creators, hands, interests] =
+      await Promise.all([
+        prisma.deal.groupBy({ by: ["state"], _count: { _all: true } }),
+        prisma.creator.count(),
+        prisma.deal.findMany({
+          orderBy: { updatedAt: "desc" },
+          take: 8,
+          include: { brand: true, creator: true },
+        }),
+        // Audience numbers live here now rather than on the creator's own page:
+        // that page is a handshake, and a wall of stats above the shortlist made
+        // it a report instead of a conversation.
+        prisma.creator.findMany({
+          orderBy: { name: "asc" },
+          include: { socials: true },
+        }),
+        // `dealId: null` is the whole query: a chosen hand that has already
+        // been converted is done, and nothing else distinguishes it.
+        prisma.callApplication.findMany({
+          where: { status: "CHOSEN", dealId: null },
+          include: {
+            creator: { select: { id: true, name: true } },
+            call: {
+              select: {
+                id: true,
+                title: true,
+                payRange: true,
+                brandAccount: { select: { companyName: true } },
+              },
+            },
+          },
+        }),
+        prisma.brandInterest.findMany({
+          where: { status: "ACCEPTED", dealId: null },
+          include: {
+            creator: { select: { id: true, name: true } },
+            brandAccount: { select: { companyName: true } },
+            brief: { select: { artistName: true } },
+          },
+        }),
+      ]);
     const counts: Counts = {};
     for (const g of grouped) counts[g.state as DealState] = g._count._all;
-    return { ready: true as const, counts, creatorCount, recent, creators };
+
+    // Oldest first: the one that has been owed longest is the most overdue,
+    // which is the opposite of how every other list on this page is sorted.
+    const waiting: Waiting[] = [
+      ...hands.map((h) => ({
+        kind: "hand" as const,
+        id: h.id,
+        creatorId: h.creator.id,
+        creatorName: h.creator.name,
+        company: h.call.brandAccount.companyName,
+        what: `chose them for “${h.call.title}”`,
+        aside: h.call.payRange ? `advertised ${h.call.payRange}` : null,
+        decidedAt: h.decidedAt,
+      })),
+      ...interests.map((i) => ({
+        kind: "interest" as const,
+        id: i.id,
+        creatorId: i.creator.id,
+        creatorName: i.creator.name,
+        company: i.brandAccount.companyName,
+        what: i.brief
+          ? `asked about ${i.brief.artistName}’s song, and they accepted`
+          : "asked for them on the roster, and they accepted",
+        aside: null,
+        decidedAt: i.decidedAt,
+      })),
+    ].sort(
+      (a, b) =>
+        (a.decidedAt?.getTime() ?? Number.POSITIVE_INFINITY) -
+        (b.decidedAt?.getTime() ?? Number.POSITIVE_INFINITY),
+    );
+
+    return {
+      ready: true as const,
+      counts,
+      creatorCount,
+      recent,
+      creators,
+      waiting,
+    };
   } catch {
     // Schema not migrated yet, or the database is unreachable. Say so rather
     // than 500 — this page is the first thing you open during setup.
@@ -54,9 +148,10 @@ async function load() {
   }
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage(props: PageProps<"/dashboard">) {
   await requireOperator("/dashboard");
 
+  const { error } = await props.searchParams;
   const data = await load();
 
   return (
@@ -82,6 +177,66 @@ export default async function DashboardPage() {
             ? "Database unreachable, or the schema hasn't been migrated yet — run npx prisma migrate deploy."
             : "No DATABASE_URL set. Counts below are empty until Postgres is connected."}
         </p>
+      )}
+
+      {typeof error === "string" && <ErrorBanner message={error} />}
+
+      {/* Above the pipeline on purpose. Counts are a report; this is the one
+          thing on the page that somebody is actually waiting for, and it is
+          not rendered at all when nothing is owed. */}
+      {data.ready && data.waiting.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-base font-medium uppercase tracking-wide text-neutral-400">
+            Waiting on you
+          </h2>
+          <p className="mt-2 text-base leading-snug text-neutral-500">
+            Both sides said yes, and both were told Iris would come back with
+            terms. Making the deal opens it at{" "}
+            <strong className="font-medium">Pitched</strong> with the
+            advisor&apos;s number on it — the creator still has to approve those
+            terms before a contract can go anywhere.
+          </p>
+          <ul className="mt-4 divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+            {data.waiting.map((w) => (
+              <li
+                key={`${w.kind}:${w.id}`}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-4"
+              >
+                <div className="min-w-0">
+                  <p className="text-base leading-snug">
+                    <Link
+                      href={`/creators/${w.creatorId}`}
+                      className="font-medium underline underline-offset-4"
+                    >
+                      {w.creatorName}
+                    </Link>
+                    <span className="text-neutral-500">
+                      {" — "}
+                      {w.company} {w.what}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-sm text-neutral-500">
+                    {agreedWhen(w.decidedAt)}
+                    {w.aside ? ` · ${w.aside}` : ""}
+                  </p>
+                </div>
+                <form
+                  action={w.kind === "hand" ? convertHand : convertInterest}
+                  className="shrink-0"
+                >
+                  <input
+                    type="hidden"
+                    name={w.kind === "hand" ? "applicationId" : "interestId"}
+                    value={w.id}
+                  />
+                  <button type="submit" className={arch("primary", "md")}>
+                    Make the deal
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section className="mt-10">
@@ -207,7 +362,7 @@ export default async function DashboardPage() {
           </h2>
           <div className="mt-4 rounded-xl border border-neutral-200 dark:border-neutral-800">
             <p className="border-b border-neutral-200 px-5 py-4 text-base text-neutral-500 dark:border-neutral-800">
-              Nothing waiting on you. Agents park here whenever a gate trips.
+              No agent gates tripped. Specialists park here when one does.
             </p>
             <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
               {GATES.map((g) => (
