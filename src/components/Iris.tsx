@@ -125,10 +125,19 @@ export function irisGreeting(input: {
   toSign: number;
   /** Brands who asked for this creator and are waiting on an answer. */
   toAnswer?: number;
+  /** Open calls they have not answered yet. */
+  callsOpen?: number;
+  /** Calls they were picked for in the last week. News, not a task — which is
+   *  why it is counted over a window rather than over all time: a permanent
+   *  "you're in" would hijack this greeting forever. */
+  justChosen?: number;
   /** The brand Iris would lead with, when there is a shortlist to lead. */
   pick?: string | null;
 }): { lead: string; follow: string } {
-  const { firstName, toReview, toRead, toSign, toAnswer = 0, pick = null } = input;
+  const {
+    firstName, toReview, toRead, toSign,
+    toAnswer = 0, callsOpen = 0, justChosen = 0, pick = null,
+  } = input;
   const n = (count: number, one: string, many: string) =>
     `${count} ${count === 1 ? one : many}`;
 
@@ -148,10 +157,32 @@ export function irisGreeting(input: {
     };
   }
 
+  // Picked for a call. Nothing for them to do about it, but it is the best
+  // thing that happened this week and leading with anything else would be odd.
+  if (justChosen > 0 && toRead === 0) {
+    return {
+      lead:
+        justChosen === 1
+          ? `Hi ${firstName}, you got picked.`
+          : `Hi ${firstName}, you got picked for ${n(justChosen, "call", "calls")}.`,
+      follow: "I'll come to you with the terms before anything is agreed.",
+    };
+  }
+
   if (toRead > 0) {
     return {
       lead: `Hi ${firstName}, I've written ${n(toRead, "email", "emails")} for you to read.`,
       follow: "Change anything you like — I send exactly what you approve.",
+    };
+  }
+
+  // Open calls outrank the shortlist Iris built. A call is a brand that has
+  // already said what it wants and what it pays and is waiting for an answer;
+  // a shortlist is a brand that has not been asked yet.
+  if (callsOpen > 0) {
+    return {
+      lead: `Hi ${firstName}, there ${callsOpen === 1 ? "is" : "are"} ${n(callsOpen, "call", "calls")} open.`,
+      follow: "Brands saying what they want. You pick — I'll handle the rest.",
     };
   }
 

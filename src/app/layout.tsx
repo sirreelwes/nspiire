@@ -3,10 +3,12 @@ import { Jost } from "next/font/google";
 import "./globals.css";
 
 /** The logo is set in Jost; self-hosted by next/font so there is no external
- *  request and no layout shift. Only weight 400 is used. */
+ *  request and no layout shift. 400 is the wordmark; 500 and 600 exist for the
+ *  display type on the call surfaces, which is the same face doing the same
+ *  job one size up. */
 const jost = Jost({
   subsets: ["latin"],
-  weight: "400",
+  weight: ["400", "500", "600"],
   variable: "--font-jost",
   display: "swap",
 });

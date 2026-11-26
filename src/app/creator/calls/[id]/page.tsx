@@ -1,0 +1,219 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { LogoMark } from "@/components/Logo";
+import { arch } from "@/components/Button";
+import { Poster } from "@/components/CallPoster";
+import { SubmitButton } from "@/components/SubmitButton";
+import { prisma } from "@/lib/prisma";
+import { requireCreator } from "@/lib/auth/creator";
+import { closesIn, isClosed, posterSeed, spotsLine } from "@/lib/calls/poster";
+import { raiseHand, withdrawHand } from "../actions";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * One call, at full size.
+ *
+ * Read like a page from a magazine: the poster, the headline, what they want,
+ * then the facts as a short list — and one decision at the bottom. Nothing on
+ * this page is a form the creator has to fill in; the note is optional,
+ * because a hand raised without a speech attached is still an answer.
+ */
+export default async function CreatorCallPage(props: PageProps<"/creator/calls/[id]">) {
+  const creator = await requireCreator();
+  const { id } = await props.params;
+  const { raised } = await props.searchParams;
+
+  const call = await prisma.call.findUnique({
+    where: { id },
+    include: {
+      brandAccount: { select: { companyName: true, website: true } },
+      brief: { select: { artistName: true, trackUrl: true, mood: true } },
+      _count: { select: { applications: { where: { status: "CHOSEN" } } } },
+      // This creator's own hand, and only theirs.
+      applications: {
+        where: { creatorId: creator.id },
+        select: { status: true, note: true },
+      },
+    },
+  });
+
+  // A call that was never published, or was turned down in review, does not
+  // exist as far as a creator is concerned.
+  if (!call || call.status === "PENDING" || call.status === "DECLINED") notFound();
+
+  const mine = call.applications[0] ?? null;
+  const closed = isClosed(call);
+  const spots = spotsLine(call.spots, call._count.applications);
+  const closes = closesIn(call.closesAt);
+
+  const facts: [string, string][] = [
+    ...(call.format ? ([["Format", call.format]] as [string, string][]) : []),
+    ...(call.payRange ? ([["It pays", call.payRange]] as [string, string][]) : []),
+    ...(call.postingWindow
+      ? ([["When", call.postingWindow]] as [string, string][])
+      : []),
+    ...(spots ? ([["Spots", spots]] as [string, string][]) : []),
+  ];
+
+  return (
+    <main className="mx-auto w-full max-w-2xl flex-1 px-5 py-10 sm:py-14">
+      <header className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <Link href="/" aria-label="Nspiire home page" className="shrink-0">
+          <LogoMark size={34} />
+        </Link>
+        <Link href="/creator/calls" className="text-base underline underline-offset-4">
+          Open calls
+        </Link>
+      </header>
+
+      <div className="overflow-hidden rounded-[1.75rem] border border-neutral-200 dark:border-neutral-800">
+        <Poster
+          seed={posterSeed(call)}
+          company={call.brandAccount.companyName}
+          vibe={call.vibe}
+          format={call.format}
+          tall
+        />
+      </div>
+
+      <h1 className="mt-8 font-display text-4xl font-medium leading-[1.05] tracking-tight sm:text-5xl">
+        {call.title}
+      </h1>
+
+      {!closed && closes && (
+        <p className="mt-3 text-base uppercase tracking-[0.14em] text-[var(--logo-accent)]">
+          {closes}
+        </p>
+      )}
+
+      <p className="mt-6 text-xl leading-snug text-neutral-700 dark:text-neutral-200 sm:text-2xl">
+        {call.looking}
+      </p>
+
+      {call.deliverables && (
+        <p className="mt-5 text-lg leading-snug text-neutral-500">
+          {call.deliverables}
+        </p>
+      )}
+
+      {call.brief && (
+        <p className="mt-5 text-lg leading-snug text-neutral-500">
+          The song is {call.brief.artistName}&apos;s
+          {call.brief.mood ? ` — “${call.brief.mood}”` : ""}.{" "}
+          <a
+            href={call.brief.trackUrl}
+            className="underline underline-offset-4"
+            rel="noreferrer"
+          >
+            Have a listen
+          </a>
+          .
+        </p>
+      )}
+
+      {facts.length > 0 && (
+        <dl className="mt-10 grid gap-x-6 gap-y-6 border-t border-neutral-200 pt-8 sm:grid-cols-2 dark:border-neutral-800">
+          {facts.map(([k, v]) => (
+            <div key={k}>
+              <dt className="text-sm uppercase tracking-[0.14em] text-neutral-400">
+                {k}
+              </dt>
+              <dd className="mt-1 font-display text-xl font-medium">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {/* The decision. One of four states, and only one is a form. */}
+      <section className="mt-12">
+        {mine?.status === "CHOSEN" ? (
+          <div className="rounded-2xl border border-neutral-200 px-6 py-6 dark:border-neutral-800">
+            <p className="font-display text-2xl font-medium">You&apos;re in.</p>
+            <p className="mt-2 text-lg leading-snug text-neutral-500">
+              {call.brandAccount.companyName} picked you. I&apos;ll come to you
+              with the terms before anything is agreed — you still approve the
+              money.
+            </p>
+          </div>
+        ) : mine?.status === "PASSED" ? (
+          <p className="text-lg leading-snug text-neutral-500">
+            They went another way on this one. It happens, and it says nothing
+            about the next one.
+          </p>
+        ) : closed ? (
+          <p className="text-lg leading-snug text-neutral-500">
+            This call has closed.{" "}
+            <Link href="/creator/calls" className="underline underline-offset-4">
+              See what else is open
+            </Link>
+            .
+          </p>
+        ) : mine?.status === "RAISED" ? (
+          <div className="rounded-2xl border border-neutral-200 px-6 py-6 dark:border-neutral-800">
+            <p className="font-display text-2xl font-medium">Your hand is up.</p>
+            {raised && (
+              <p className="mt-2 text-lg leading-snug text-neutral-500">
+                {call.brandAccount.companyName} can see you put yourself
+                forward. I&apos;ll tell you the moment they answer.
+              </p>
+            )}
+            {mine.note && (
+              <p className="mt-3 text-base leading-snug text-neutral-600 dark:text-neutral-300">
+                You said: &ldquo;{mine.note}&rdquo;
+              </p>
+            )}
+            <form action={withdrawHand} className="mt-4">
+              <input type="hidden" name="callId" value={call.id} />
+              <button
+                type="submit"
+                className="text-base text-neutral-500 underline underline-offset-4"
+              >
+                Take it back down
+              </button>
+            </form>
+          </div>
+        ) : (
+          <form action={raiseHand}>
+            <input type="hidden" name="callId" value={call.id} />
+            <label className="flex flex-col gap-2">
+              <span className="text-sm uppercase tracking-[0.14em] text-neutral-400">
+                Anything you want to say
+              </span>
+              <textarea
+                name="note"
+                rows={3}
+                maxLength={1000}
+                placeholder="Optional. One line about why this is yours."
+                className="w-full rounded-xl border border-neutral-300 bg-transparent px-4 py-3 text-base leading-snug outline-none transition-colors focus:border-neutral-500 dark:border-neutral-700 dark:focus:border-neutral-400"
+              />
+            </label>
+            <div className="mt-6">
+              <SubmitButton size="lg" pending="Putting your hand up…">
+                I want this one
+              </SubmitButton>
+            </div>
+            {/* Said plainly, next to the button that does it. This is the
+                consent event for this call, and a creator should know exactly
+                what it hands over. */}
+            <p className="mt-4 text-base leading-snug text-neutral-500">
+              This shows {call.brandAccount.companyName} your name, your handle
+              and your audience numbers, and whatever you wrote above. Not your
+              rates and not your email. They can&apos;t reach you unless they
+              pick you — and you can take your hand back down any time before
+              they do.
+            </p>
+          </form>
+        )}
+      </section>
+
+      {(mine?.status === "CHOSEN" || mine?.status === "PASSED" || closed) && (
+        <div className="mt-10">
+          <Link href="/creator/calls" className={arch("secondary", "md")}>
+            Back to open calls
+          </Link>
+        </div>
+      )}
+    </main>
+  );
+}

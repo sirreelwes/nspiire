@@ -27,6 +27,8 @@ import {
   setRosterListing,
 } from "./actions";
 import { arch } from "@/components/Button";
+import { CallCard } from "@/components/CallPoster";
+import { looksRelevant } from "@/lib/calls/poster";
 import { CreatorSetupForm } from "./setup-form";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +73,9 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
   const creator = await requireCreator();
   const { error, show, skipped } = await props.searchParams;
 
-  const [socials, deals, inbound, opportunities] = await Promise.all([
+  const now = new Date();
+
+  const [socials, deals, inbound, opportunities, openCalls, chosen] = await Promise.all([
     prisma.socialAccount.findMany({ where: { creatorId: creator.id } }),
     prisma.deal.findMany({
       where: { creatorId: creator.id },
@@ -90,6 +94,38 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
       where: { creatorId: creator.id, status: { in: ["SOURCED", "QUALIFIED"] } },
       include: { brand: true },
       orderBy: [{ fitScore: "desc" }, { createdAt: "desc" }],
+    }),
+    // Calls this creator has not answered. The feed itself is /creator/calls;
+    // what sits here is the top of it, because a creator who never finds that
+    // page never sees the one surface where the brand asked first.
+    prisma.call.findMany({
+      where: {
+        status: "OPEN",
+        OR: [{ closesAt: null }, { closesAt: { gt: now } }],
+        applications: { none: { creatorId: creator.id } },
+      },
+      include: {
+        brandAccount: { select: { companyName: true } },
+        brief: { select: { artistName: true, trackUrl: true } },
+        _count: { select: { applications: { where: { status: "CHOSEN" } } } },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    // Calls they were picked for. Mutual already — they raised a hand and the
+    // brand said yes — so this is the one section on the page that is a
+    // result rather than a decision.
+    prisma.callApplication.findMany({
+      where: { creatorId: creator.id, status: "CHOSEN" },
+      include: {
+        call: {
+          include: {
+            brandAccount: { select: { companyName: true } },
+            brief: { select: { artistName: true, trackUrl: true } },
+            _count: { select: { applications: { where: { status: "CHOSEN" } } } },
+          },
+        },
+      },
+      orderBy: { decidedAt: "desc" },
     }),
   ]);
 
@@ -151,12 +187,28 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
       ? shownAdvice[0]!.amountCents
       : null;
 
+  // Two of them on this page, closest-to-them first. The rest are one tap
+  // away: a feed belongs on the feed, not stacked under a dashboard.
+  const callsShown = [...openCalls]
+    .sort(
+      (a, b) =>
+        Number(looksRelevant(b, creator.niche)) -
+        Number(looksRelevant(a, creator.niche)),
+    )
+    .slice(0, 2);
+
   const greeting = irisGreeting({
     firstName: creator.name.split(" ")[0],
     toReview: shortlist.length,
     toRead: toRead.length,
     toSign: deals.filter((d) => !termsApprovalIsCurrent(d)).length,
     toAnswer: inbound.length,
+    callsOpen: openCalls.length,
+    justChosen: chosen.filter(
+      (a) =>
+        a.decidedAt != null &&
+        now.getTime() - a.decidedAt.getTime() < 7 * 86_400_000,
+    ).length,
     pick: pick ? brandName(pick.brand.name) : null,
   });
 
@@ -214,6 +266,26 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
             </Section>
           )}
 
+          {/* Already mutual: they raised a hand and the brand said yes. */}
+          {chosen.length > 0 && (
+            <Section
+              title={chosen.length === 1 ? "You're in" : "You're in on these"}
+              intro="You raised your hand, they picked you. I'll bring you the terms — you still approve the money."
+            >
+              <ul className="flex flex-col gap-8">
+                {chosen.map((a) => (
+                  <CallCard
+                    key={a.id}
+                    call={a.call}
+                    href={`/creator/calls/${a.callId}`}
+                    chosenCount={a.call._count.applications}
+                    standing="You're in"
+                  />
+                ))}
+              </ul>
+            </Section>
+          )}
+
           {/* Brands who came looking. Distinct from the shortlist Iris built:
               somebody asked for THEM, which is a different and better signal. */}
           {inbound.length > 0 && (
@@ -262,6 +334,35 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                   </li>
                 ))}
               </ul>
+            </Section>
+          )}
+
+          {/* Brands who said what they wanted before anyone asked them. The
+              creator chooses here, which is why it sits above the shortlist
+              Iris assembled. */}
+          {callsShown.length > 0 && (
+            <Section
+              title={openCalls.length === 1 ? "A call is open" : "Calls open now"}
+              intro="Raise your hand on the ones you want. Nobody can reach you until you do."
+            >
+              <ul className="flex flex-col gap-8">
+                {callsShown.map((c) => (
+                  <CallCard
+                    key={c.id}
+                    call={c}
+                    href={`/creator/calls/${c.id}`}
+                    chosenCount={c._count.applications}
+                    forYou={looksRelevant(c, creator.niche)}
+                  />
+                ))}
+              </ul>
+              <div className="mt-6">
+                <Link href="/creator/calls" className={arch("secondary", "md")}>
+                  {openCalls.length > 2
+                    ? `See all ${openCalls.length} calls`
+                    : "See all calls"}
+                </Link>
+              </div>
             </Section>
           )}
 

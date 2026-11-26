@@ -21,6 +21,7 @@ const LINKS = [
   { href: "/creators", label: "Creators" },
   { href: "/deals", label: "Deals" },
   { href: "/brands", label: "Brands" },
+  { href: "/calls", label: "Calls" },
 ] as const;
 
 export function ConsoleNav({ current }: { current?: string }) {

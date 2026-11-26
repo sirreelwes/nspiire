@@ -21,6 +21,11 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  /* Jost is already loaded and self-hosted for the wordmark. Reusing it as
+     the display face keeps the call surfaces in the mark's own voice without
+     a second font request — `font-display` is the only place the app sets
+     type that is meant to be looked at rather than read. */
+  --font-display: var(--font-jost);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -34,4 +39,38 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/**
+ * Grain.
+ *
+ * A flat CSS gradient reads as a UI panel; the same gradient with a film of
+ * noise over it reads as printed. It is the cheapest thing on the page that
+ * makes a call poster look art-directed rather than generated, which is the
+ * whole job of the poster. Pure decoration, so it is pointer-transparent and
+ * carries no content.
+ */
+@layer utilities {
+  .grain {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .grain::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.38;
+    mix-blend-mode: overlay;
+    background-size: 180px 180px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  }
+
+  /* Hairline in the accent, used as a section mark on the call surfaces. */
+  .rule-accent {
+    height: 1px;
+    width: 2.5rem;
+    background: var(--logo-accent);
+  }
 }

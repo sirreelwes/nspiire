@@ -30,6 +30,7 @@ model Creator {
   deals         Deal[]
   opportunities Opportunity[]
   brandInterest BrandInterest[]
+  callApplications CallApplication[]
 
   /// Whether this creator appears on the roster brands browse.
   ///
@@ -350,6 +351,11 @@ model BrandAccount {
   kind   AccountKind  @default(BRAND)
   briefs SoundBrief[]
 
+  /// Open calls this company has put out. The other direction of the same
+  /// market: instead of browsing the roster and asking one creator at a time,
+  /// a brand says what it is looking for and creators come to it.
+  calls Call[]
+
   /// Dormant. Everyone joins an interest list today and nobody is charged;
   /// switching membership on later is a copy change plus Stripe, not a rebuild.
   membership   MembershipStatus @default(PENDING)
@@ -394,6 +400,7 @@ model SoundBrief {
   releaseDate   String?
 
   interests BrandInterest[]
+  calls     Call[]
   createdAt DateTime @default(now())
 
   @@index([brandAccountId])
@@ -434,4 +441,107 @@ enum InterestStatus {
   SENT
   ACCEPTED
   DECLINED
+}
+
+/// An open call: a brand saying what it is looking for, to whoever is looking
+/// back.
+///
+/// The roster is a brand picking a creator. This is the other direction, and
+/// it is the shorter one — a company posts the job once and the creators who
+/// want it raise a hand, instead of Iris guessing who to ask. It also fixes
+/// the cold-start problem the roster has: a call works with three creators on
+/// the books or three hundred.
+///
+/// Every field but the first two is optional on purpose. The call a brand
+/// actually wants to write is four lines long, and a form that demands nine
+/// gets abandoned or filled with "TBD".
+model Call {
+  id             String       @id @default(cuid())
+  brandAccountId String
+  brandAccount   BrandAccount @relation(fields: [brandAccountId], references: [id])
+
+  /// Which song, when a manager or label is the one calling.
+  briefId String?
+  brief   SoundBrief? @relation(fields: [briefId], references: [id])
+
+  /// What they are making, in the brand's own words. The headline on the card.
+  title   String
+  /// Who they are looking for. Free text, like every other demand field here:
+  /// a dropdown would fix the taxonomy before there is data to know it.
+  looking String
+
+  format        String?
+  deliverables  String?
+  /// Stated as the brand states it ("$400–800 a video"). Never a number this
+  /// app computes — what Iris would ASK for is the creator's business, and
+  /// printing a figure next to it would turn a call into an anchor.
+  payRange      String?
+  postingWindow String?
+  /// How many creators they want. Drives "two of five spots left".
+  spots         Int?
+  /// Three or four words for the feeling. Set over the poster, so it is the
+  /// one piece of copy doing aesthetic work rather than informational work.
+  vibe          String?
+
+  status   CallStatus @default(PENDING)
+  /// After this, the call stops taking hands. Null means open until closed.
+  closesAt DateTime?
+  /// Why a call was turned down, shown to the brand that wrote it.
+  reviewNote String?
+
+  applications CallApplication[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([brandAccountId])
+}
+
+enum CallStatus {
+  /// Written, waiting on Nspiire. A call goes out to every creator at once,
+  /// so an unvetted company's first post does not get to be a broadcast.
+  PENDING
+  /// Live in the creators' feed.
+  OPEN
+  /// The brand is done, or it ran past closesAt.
+  CLOSED
+  /// Turned down in review. reviewNote says why.
+  DECLINED
+}
+
+/// A creator raising their hand on a call.
+///
+/// This is the consent event, and it runs the opposite way to BrandInterest:
+/// there, a brand asks and the creator opens the channel. Here the creator
+/// picks the campaign, so applying IS their yes — it shows the brand their
+/// profile and their note. The brand choosing them is what makes it mutual;
+/// until then the brand has a name and some numbers and no way to reach them.
+model CallApplication {
+  id        String  @id @default(cuid())
+  callId    String
+  call      Call    @relation(fields: [callId], references: [id])
+  creatorId String
+  creator   Creator @relation(fields: [creatorId], references: [id])
+
+  /// What the creator wants to say about why it fits. Optional: a hand raised
+  /// with no speech attached is still an answer.
+  note String?
+
+  status    ApplicationStatus @default(RAISED)
+  decidedAt DateTime?
+  createdAt DateTime          @default(now())
+
+  @@unique([callId, creatorId])
+  @@index([creatorId, status])
+  @@index([callId, status])
+}
+
+enum ApplicationStatus {
+  RAISED
+  /// The brand picked them. Mutual from here, and Iris takes it from there.
+  CHOSEN
+  /// The brand went another way.
+  PASSED
+  /// The creator changed their mind before a decision.
+  WITHDRAWN
 }

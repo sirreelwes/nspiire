@@ -21,6 +21,17 @@ export default async function BrandHomePage(props: PageProps<"/brand">) {
   const account = await requireBrandAccount();
   const { error } = await props.searchParams;
   const music = account.kind === "MUSIC";
+  // Hands waiting on this company, across every call it has out. One number,
+  // because the point of it here is "somebody answered", not a breakdown.
+  const calls = await prisma.call.findMany({
+    where: { brandAccountId: account.id },
+    select: {
+      id: true,
+      _count: { select: { applications: { where: { status: "RAISED" } } } },
+    },
+  });
+  const handsUp = calls.reduce((n, c) => n + c._count.applications, 0);
+
   const briefs = music
     ? await prisma.soundBrief.findMany({
         where: { brandAccountId: account.id },
@@ -54,16 +65,36 @@ export default async function BrandHomePage(props: PageProps<"/brand">) {
               </span>
             </p>
           </IrisGreeting>
-          <div className="mt-8">
-            <Link href="/brand/roster" className={arch("primary", "md")}>
+          {/* Two ways round the same market, and the call comes first: it
+              reaches every creator at once and does not depend on the roster
+              being big enough to browse. */}
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <Link href="/brand/calls/new" className={arch("primary", "md")}>
+              Put out a call
+            </Link>
+            <Link href="/brand/roster" className={arch("secondary", "md")}>
               Browse the roster
             </Link>
           </div>
           <p className="mt-8 text-base leading-snug text-neutral-500">
-            You can tell me which creators interest you. I&apos;ll pass it on —
-            they decide whether to open a conversation, and nothing reaches them
-            until they do.
+            A call says what you&apos;re looking for and goes to every creator on
+            Nspiire — whoever wants it raises a hand and you pick from them. Or
+            browse the roster and tell me who interests you: they decide whether
+            to open a conversation, and nothing reaches them until they do.
           </p>
+          {calls.length > 0 && (
+            <p className="mt-4 text-base">
+              <Link href="/brand/calls" className="underline underline-offset-4">
+                Your calls
+              </Link>
+              <span className="text-neutral-500">
+                {" · "}
+                {handsUp === 0
+                  ? `${calls.length} out`
+                  : `${handsUp} ${handsUp === 1 ? "hand" : "hands"} up`}
+              </span>
+            </p>
+          )}
         </>
       ) : account.membership === "DECLINED" ? (
         <>
@@ -128,6 +159,28 @@ export default async function BrandHomePage(props: PageProps<"/brand">) {
               </div>
             )}
           </dl>
+          {/* Waiting on us is not a reason to sit still. Writing a call is
+              open to every account; only PUBLISHING one waits for a read —
+              see the note at the top of brand/calls/actions.ts. */}
+          <div className="mt-10">
+            <Link href="/brand/calls/new" className={arch("primary", "md")}>
+              Put out a call
+            </Link>
+            <p className="mt-4 text-base leading-snug text-neutral-500">
+              You don&apos;t have to wait for the roster. Say what you&apos;re
+              looking for and I&apos;ll put it in front of every creator here. I
+              read the first one before it goes out; after that they&apos;re
+              yours to post.
+            </p>
+            {calls.length > 0 && (
+              <p className="mt-4 text-base">
+                <Link href="/brand/calls" className="underline underline-offset-4">
+                  Your calls
+                </Link>
+              </p>
+            )}
+          </div>
+
           {!music && (
             <p className="mt-8 text-base leading-snug text-neutral-500">
               There&apos;s nothing to pay, and nothing to do. If that ever

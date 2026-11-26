@@ -4,7 +4,49 @@
     {
       "name": "nspiire",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--", "-p", "3100"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "-p",
+        "3100"
+      ],
+      "port": 3100
+    },
+    {
+      "name": "nspiire-wt",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "NSPIIRE_SESSION_SECRET=dev-only-session-secret",
+        "NSPIIRE_OPERATOR_PASSWORD=dev-only-operator-password",
+        "NSPIIRE_OPERATOR_EMAILS=wes@sirreel.com",
+        "npm",
+        "--prefix",
+        "/Users/wesbailey/Downloads/nspiire/.claude/worktrees/gracious-germain-ae0829",
+        "run",
+        "dev",
+        "--",
+        "-p",
+        "3100"
+      ],
+      "port": 3100
+    },
+    {
+      "name": "nspiire-auth",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "NSPIIRE_SESSION_SECRET=dev-only-session-secret",
+        "NSPIIRE_OPERATOR_PASSWORD=dev-only-operator-password",
+        "NSPIIRE_OPERATOR_EMAILS=wes@sirreel.com",
+        "npm",
+        "--prefix",
+        "/Users/wesbailey/Downloads/nspiire",
+        "run",
+        "dev",
+        "--",
+        "-p",
+        "3100"
+      ],
       "port": 3100
     }
   ]
