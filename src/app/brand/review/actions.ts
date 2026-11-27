@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { headers } from "next/headers";
 import { requireBrandAccount } from "@/lib/auth/brand";
 import { createCustomer, fundingCheckout } from "@/lib/money/stripe";
+import { dealSplit, describeFee } from "@/lib/money/funding";
 
 /**
  * The brand's answer to a cut: yes, or here is what to change.
@@ -160,14 +161,23 @@ export async function fundDeal(form: FormData): Promise<void> {
 
   let url: string;
   try {
+    // The snapshot on the row, not the live rate: this brand is charged the
+    // fee that was fixed when the funding was opened.
+    const money = dealSplit(
+      funding.amountCents,
+      funding.creatorFeeBps,
+      funding.brandFeeBps,
+    );
     const session = await fundingCheckout({
       fundingId: funding.id,
       dealId: funding.dealId,
-      amountCents: funding.amountCents,
+      dealCents: money.dealCents,
+      brandFeeCents: money.brandFeeCents,
       currency: funding.currency,
       customerId,
       customerEmail: account.email,
       productName: `${funding.deal.creator.name} — agreed placement`,
+      feeName: `Nspiire fee (${describeFee(funding.brandFeeBps)})`,
       // Coming back here proves nothing about payment; it is where the brand
       // lands, while the webhook is what actually marks the funding paid.
       successUrl: `${origin}/brand/review?funded=1`,

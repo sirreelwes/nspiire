@@ -12,17 +12,47 @@ an onboarded account to eventually pay.
 
 ---
 
-## 0. The one thing to decide before touching Stripe
+## 0. The fee
 
-`NSPIIRE_FEE_BPS=1500` is a placeholder. 15% is the middle of the usual
-10–20% a manager takes, and it was chosen because a number was needed, not
-because anyone decided it. Every `Funding` row snapshots the rate it was
-opened with, so changing it later never restates a deal either side has
-seen — but it does mean the first real funding you open freezes whatever the
-env var says at that moment. Pick the number before the first live deal, not
-after.
+**10% of a deal, charged half to each side** — 5% off the creator's payout and
+5% added to the brand's bill. `NSPIIRE_CREATOR_FEE_BPS=500` and
+`NSPIIRE_BRAND_FEE_BPS=500`. The reasoning lives in
+[funding.ts](src/lib/money/funding.ts) next to the constants, where anyone
+changing them will read it.
 
-Everything else below works at any rate, including `0`.
+The brand's share is **added to** the deal rather than carved out of it:
+
+| A $500 deal | |
+| --- | --- |
+| Brand is charged | **$525** (deal + 5%) |
+| Creator receives | **$475** (deal − 5%) |
+| Nspiire keeps | **$50** |
+
+So the agreed number stays what the creator is owed before their own fee.
+Deducting both fees from one $500 charge would have quietly made a "$500 deal"
+into $450, which is how a marketplace comes to feel like it is skimming.
+
+Two things follow from this that matter when you test:
+
+- **Stripe's Checkout page shows two line items** — the placement and the fee,
+  priced separately. The brand-side complaint about every comparable
+  marketplace is a surprise line on a bill, so the fee is named on the last
+  screen before they pay and on the receipt they keep.
+- **`amount_total` on the webhook is $525, not $500.** The route compares
+  against the computed charge, not the stored deal. Getting that backwards
+  rejects every correct payment and leaves the money loop stuck at AWAITING
+  forever, saying only "amount does not match".
+
+If a deal dies, the brand's fee comes back with the rest — on a full return and
+on a kill fee alike. No placement happened, so Nspiire earned nothing on either
+side.
+
+Set both vars explicitly in production. A blank value falls back to 500, but
+relying on a fallback for a number that decides what creators are paid is how
+it silently changes when the fallback does. Every `Funding` row snapshots both
+rates, so a later change never restates a deal either side has already seen.
+
+Everything below works at any rate, including `0` on either side.
 
 ---
 
@@ -177,7 +207,12 @@ is blocked and told nothing assumes the product is broken.
 
 Sign in as the brand, `/brand/review`. The **"Waiting on you to fund"** block is
 first on the page, because it is the only thing there that someone else is
-blocked on. Click through to Stripe's hosted Checkout.
+blocked on. It itemises the deal, the fee and the total before the brand
+commits to anything; check those three numbers agree with §0 before you click,
+because this page and Stripe's are the only two places a brand sees the fee.
+
+Click through to Stripe's hosted Checkout, which should show **two line items**
+— the placement and the Nspiire fee — adding to the same total.
 
 - Card: `4242 4242 4242 4242`, any future expiry, any CVC.
 - ACH: Stripe's test bank is `Test Institution` with username `user_good` /
@@ -191,7 +226,9 @@ blocked on. Click through to Stripe's hosted Checkout.
 Then watch two things at once:
 
 1. `stripe listen` prints `checkout.session.completed` and your route answering
-   `200 {"received":true,"detail":"funded"}`.
+   `200 {"received":true,"detail":"funded"}`. If it instead says
+   `amount does not match the funding`, the charged total and the computed one
+   disagree — read the note the route wrote on the row, which names both.
 2. The `Funding` row flips to `FUNDED` with `fundedAt` and `paymentIntentId`.
 
 Three negative cases here are worth the five minutes, because all three are
@@ -295,7 +332,7 @@ released was real.
 npm test
 ```
 
-52 tests, in [funding.test.ts](src/lib/money/funding.test.ts) and
+59 tests, in [funding.test.ts](src/lib/money/funding.test.ts) and
 [stripe.test.ts](src/lib/money/stripe.test.ts), beside the modules they check.
 `node --test` and `node:assert`, no framework and no new dependency: these
 modules are pure integers, dates and comparisons, so there is nothing to mock
@@ -303,8 +340,10 @@ and a test runner would add nothing but a dependency. Node strips the types and
 runs the real source, so there is no build step between the code that moves
 money and the code that checks it.
 
-What they cover: the fee split, including that fee + net is exactly gross
-across 140,000 amount-and-rate combinations; the settlement state machine and
+What they cover: the two-sided split, including that what comes in minus what
+Nspiire keeps is exactly what goes out, across every combination of amount and
+both rates; that a kill fee returns the brand's own fee too; the settlement
+state machine and
 that every settled state is terminal; the blank-env-var fee bug; business-day
 review deadlines; the kill-fee gate; the form encoder that builds
 `line_items[0][price_data][unit_amount]`; the release rule blocking on disproof
@@ -312,10 +351,20 @@ only; and the webhook lock against a wrong secret, a tampered body, a replay
 past tolerance, a future timestamp, five kinds of malformed header, a missing
 secret, and multiple `v1` signatures during a secret roll.
 
-They were checked by mutation, not just by passing: letting `AWAITING` clear a
-creator to work, and making `verifyWebhook` accept any signature, each fail the
-tests that exist to catch them. A test suite that cannot fail is worse than no
-suite, because it is mistaken for one.
+They were checked by mutation, not just by passing. Letting `AWAITING` clear a
+creator to work, making `verifyWebhook` accept any signature, forgetting to add
+the brand's fee to the charge, keeping that fee on a dead deal, and rounding the
+creator's net separately instead of taking the remainder — each one fails the
+tests that exist to catch it. A suite that cannot fail is worse than no suite,
+because it gets mistaken for one.
+
+**The webhook route itself has also been run end to end**, which the pure tests
+cannot do: a throwaway Postgres, a real `next start`, and genuinely signed
+payloads posted over HTTP. $525 funds the row; $500 — the deal amount, which is
+what a wrong comparison would expect — is refused and leaves the discrepancy
+written down; a replay is a no-op; and a wrong secret, a tampered body and a
+stale timestamp each get a 400. That rig is described in §3 and is worth
+rebuilding before any change to the money path.
 
 What they do **not** cover is anything that calls Stripe, Prisma or the
 network. That is what §4 is for, and it is the reason §4 exists as a manual
@@ -346,17 +395,20 @@ Five things, roughly in order of how hard they are to fix later:
    at Stripe rather than in an Nspiire account specifically so this question has
    a good answer — but it needs a lawyer's yes, not mine. Nothing should take
    live money until then.
-2. **`20261127160000_deal_funding` is not applied.** It is the only pending
-   migration — the `call_budget` naming conflict that was blocking it has since
-   been resolved by the session that caused it, so `npm run db:deploy` is clean
-   to run. The migration is additive only: one new table, one new enum, and
-   three nullable or defaulted columns on `Creator` and `BrandAccount`. Nothing
-   is dropped and nothing existing is rewritten. It still writes to the
-   production database, so it is your call to run, not mine.
+2. **Migrations before pushes.** `20261127160000_deal_funding` is applied as
+   of 2026-11-27, but the lesson it taught stands: pushing to main
+   auto-deploys to production, and `requireCreator()` and
+   `requireBrandAccount()` both fetch full rows with no `select` — so Prisma
+   asks for every column in the schema. One unapplied `ADD COLUMN` therefore
+   takes down the whole creator surface and the whole brand surface, not just
+   the feature that added it. Run `npm run db:deploy` first, every time.
 3. **`Call.budgetCents` vs `Call.payMinCents`/`payMaxCents`.** Two notions of
    "the brand's money on a call" now exist side by side, added the same day by
    two sessions. Decide which one wins before both grow UI.
-4. **The fee rate.** §0.
+4. **A minimum fee, if small deals dominate.** At 10% a sub-$150 card-funded
+   deal leaves a few dollars after Stripe. There is no minimum-fee concept in
+   the code today; if the roster turns out to live at that end, a floor is the
+   right answer rather than a higher percentage.
 5. **Chargebacks.** A card dispute can arrive up to ~120 days after the charge,
    long after the creator has been paid and the money has left the platform
    balance. ACH is the mitigation, not a fix. Nothing in the code handles a

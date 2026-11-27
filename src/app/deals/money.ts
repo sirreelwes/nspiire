@@ -12,12 +12,13 @@ import {
 } from "@/lib/deals/stateMachine";
 import {
   canSettle,
-  feeBpsFromEnv,
+  brandFeeBpsFromEnv,
+  creatorFeeBpsFromEnv,
   killFeeEarned,
   killSplit,
   openFunding,
   releaseVerdict,
-  splitFor,
+  dealSplit,
 } from "@/lib/money/funding";
 import {
   StripeNotConfiguredError,
@@ -139,7 +140,10 @@ export async function openDealFunding(form: FormData): Promise<void> {
       dealId: deal.id,
       amountCents: terms.amountCents,
       currency: terms.currency,
-      feeBps: feeBpsFromEnv(),
+      // Both sides snapshotted at the moment the amount is fixed, so a later
+      // rate change cannot restate what either party was shown.
+      creatorFeeBps: creatorFeeBpsFromEnv(),
+      brandFeeBps: brandFeeBpsFromEnv(),
     },
   });
   done(dealId);
@@ -255,7 +259,11 @@ export async function releaseFunding(form: FormData): Promise<void> {
   });
   if (!verdict.allow) fail(dealId, verdict.line);
 
-  const { netCents, feeCents } = splitFor(funding.amountCents, funding.feeBps);
+  const { netCents, platformCents } = dealSplit(
+    funding.amountCents,
+    funding.creatorFeeBps,
+    funding.brandFeeBps,
+  );
 
   let transferId: string | null = null;
   if (!funding.offPlatform) {
@@ -290,7 +298,7 @@ export async function releaseFunding(form: FormData): Promise<void> {
       transferId,
       releasedAt: new Date(),
       note: funding.offPlatform
-        ? `${funding.note ?? ""} Released off-platform; ${feeCents} cents fee retained.`.trim()
+        ? `${funding.note ?? ""} Released off-platform; ${platformCents} cents fee retained across both sides.`.trim()
         : funding.note,
     },
   });
@@ -336,7 +344,12 @@ export async function releaseKillFee(form: FormData): Promise<void> {
     );
   }
 
-  const { creatorCents, brandCents } = killSplit(funding.amountCents);
+  // The brand's fee is returned as well — no placement happened, so Nspiire
+  // earned nothing on either side.
+  const { creatorCents, brandCents } = killSplit(
+    funding.amountCents,
+    funding.brandFeeBps,
+  );
 
   let transferId: string | null = null;
   let refundId: string | null = null;
@@ -416,6 +429,13 @@ export async function returnFunding(form: FormData): Promise<void> {
     fail(dealId, `A funding that is ${funding.status.toLowerCase()} can't be returned.`);
   }
 
+  // Everything that came in goes back, the brand's fee included.
+  const returnedCents = dealSplit(
+    funding.amountCents,
+    funding.creatorFeeBps,
+    funding.brandFeeBps,
+  ).chargedCents;
+
   let refundId: string | null = null;
   if (!funding.offPlatform) {
     if (!funding.paymentIntentId) {
@@ -425,7 +445,10 @@ export async function returnFunding(form: FormData): Promise<void> {
       refundId = await refundBrand({
         fundingId: funding.id,
         paymentIntentId: funding.paymentIntentId,
-        amountCents: funding.amountCents,
+        // The charged total, so the brand's own fee comes back with it.
+        // Refunding only the deal would quietly keep a fee on a placement
+        // that never happened.
+        amountCents: returnedCents,
         reason: "returned",
       });
     } catch (e) {
@@ -438,7 +461,7 @@ export async function returnFunding(form: FormData): Promise<void> {
     data: {
       status: "RETURNED",
       releasedCents: 0,
-      returnedCents: funding.amountCents,
+      returnedCents,
       refundId,
       returnedAt: new Date(),
       note: note.slice(0, 500),

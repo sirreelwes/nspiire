@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireBrandAccount } from "@/lib/auth/brand";
 import { formatMoney, parseTerms } from "@/lib/deals/terms";
 import { readVerification, verdictLine } from "@/lib/content/verify";
+import { dealSplit, describeFee } from "@/lib/money/funding";
 import { acceptCut, fundDeal, requestChanges } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -144,13 +145,17 @@ export default async function BrandReviewPage(props: PageProps<"/brand/review">)
           <div className="mt-4 flex flex-col gap-6">
             {unpaid.map((f) => {
               const t = parseTerms(f.deal.terms);
+              // Broken out rather than shown as one total. A brand should
+              // never first learn what the fee was from the amount it was
+              // charged, and the button says the real number.
+              const money = dealSplit(f.amountCents, f.creatorFeeBps, f.brandFeeBps);
               return (
                 <div key={f.id} className={card}>
                   <p className="font-display text-xl font-medium">
                     {f.deal.creator.name}
                   </p>
                   <p className="mt-1 text-base text-neutral-500">
-                    {formatMoney(f.amountCents, f.currency)}
+                    {formatMoney(money.dealCents, f.currency)}
                     {t.format ? ` · ${t.format}` : ""}
                   </p>
                   {t.deliverables && (
@@ -158,12 +163,36 @@ export default async function BrandReviewPage(props: PageProps<"/brand/review">)
                       {t.deliverables}
                     </p>
                   )}
+                  <dl className="mt-4 flex flex-col gap-1 border-t border-neutral-200 pt-3 text-base dark:border-neutral-800">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-neutral-500">
+                        To {f.deal.creator.name}
+                      </dt>
+                      <dd>{formatMoney(money.dealCents, f.currency)}</dd>
+                    </div>
+                    {money.brandFeeCents > 0 && (
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-neutral-500">
+                          Nspiire fee ({describeFee(f.brandFeeBps)})
+                        </dt>
+                        <dd>{formatMoney(money.brandFeeCents, f.currency)}</dd>
+                      </div>
+                    )}
+                    <div className="flex justify-between gap-4 font-medium">
+                      <dt>You pay</dt>
+                      <dd>{formatMoney(money.chargedCents, f.currency)}</dd>
+                    </div>
+                  </dl>
                   <form action={fundDeal} className="mt-4">
                     <input type="hidden" name="fundingId" value={f.id} />
                     <SubmitButton pending="Opening Stripe…">
-                      Fund {formatMoney(f.amountCents, f.currency)}
+                      Fund {formatMoney(money.chargedCents, f.currency)}
                     </SubmitButton>
                   </form>
+                  <p className="mt-2 text-xs text-neutral-500">
+                    The fee comes back with the rest if the deal doesn&apos;t
+                    happen.
+                  </p>
                 </div>
               );
             })}

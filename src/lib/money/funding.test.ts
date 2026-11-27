@@ -2,13 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  DEFAULT_FEE_BPS,
+  DEFAULT_BRAND_FEE_BPS,
+  DEFAULT_CREATOR_FEE_BPS,
   MAX_FEE_BPS,
+  brandChargeLine,
+  brandFeeBpsFromEnv,
   businessDaysBetween,
   canSettle,
   clearToWork,
+  creatorFeeBpsFromEnv,
+  dealSplit,
   describeFee,
-  feeBpsFromEnv,
   fundingLine,
   killFeeEarned,
   killSplit,
@@ -18,7 +22,6 @@ import {
   reviewOverdue,
   roundsLeft,
   roundsUsed,
-  splitFor,
 } from "./funding.ts";
 import type { FundingStatus } from "./funding.ts";
 
@@ -48,70 +51,99 @@ const sub = (
   day: number,
 ) => ({ status, createdAt: nov(day) });
 
-/* ------------------------------------------------- splitFor: the arithmetic */
+/* ------------------------------------------- dealSplit: the two-sided money */
 
-test("splitFor: the fee comes off and the net is the remainder", () => {
-  assert.deepEqual(splitFor(100_000, 1500), {
-    grossCents: 100_000,
-    feeCents: 15_000,
-    netCents: 85_000,
-  });
-  assert.deepEqual(splitFor(33_333, 1500), {
-    grossCents: 33_333,
-    feeCents: 5_000,
-    netCents: 28_333,
-  });
-  assert.deepEqual(splitFor(33, 1500), {
-    grossCents: 33,
-    feeCents: 5,
-    netCents: 28,
+test("dealSplit: the brand pays the deal plus its share, the creator receives the deal less theirs", () => {
+  // A $500 deal at 5% each way. The agreed number stays the agreed number;
+  // the brand's fee is added on top of it rather than carved out of it.
+  assert.deepEqual(dealSplit(50_000, 500, 500), {
+    dealCents: 50_000,
+    brandFeeCents: 2_500,
+    chargedCents: 52_500,
+    creatorFeeCents: 2_500,
+    netCents: 47_500,
+    platformCents: 5_000,
   });
 });
 
-test("splitFor: no fee leaves the whole amount with the creator", () => {
-  assert.deepEqual(splitFor(50_000, 0), {
-    grossCents: 50_000,
-    feeCents: 0,
-    netCents: 50_000,
-  });
-});
-
-test("splitFor: an absurd rate is clamped, never applied", () => {
-  // A misconfigured env var must not be able to take 99.99% of a creator's fee.
-  assert.deepEqual(splitFor(10_000, 9999), {
-    grossCents: 10_000,
-    feeCents: 5_000,
-    netCents: 5_000,
-  });
-});
-
-test("splitFor: nonsense amounts floor at zero rather than going negative", () => {
-  assert.deepEqual(splitFor(0, 1500), {
-    grossCents: 0,
-    feeCents: 0,
-    netCents: 0,
-  });
-  assert.deepEqual(splitFor(-500, 1500), {
-    grossCents: 0,
-    feeCents: 0,
-    netCents: 0,
-  });
-});
-
-test("splitFor: no cent is invented or lost, at any amount or any rate", () => {
-  // The reason the net is the remainder rather than its own rounding. A ledger
-  // a penny off is a ledger nobody can reconcile, and neither side can be told
-  // which of them owns the penny.
-  for (const bps of [0, 1, 750, 1500, 2500, 3333, MAX_FEE_BPS]) {
-    for (let cents = 1; cents <= 20_000; cents++) {
-      const s = splitFor(cents, bps);
-      assert.equal(
-        s.feeCents + s.netCents,
-        cents,
-        `${cents}c at ${bps}bps split into ${s.feeCents} + ${s.netCents}`,
-      );
+test("dealSplit: what comes in, less what Nspiire keeps, is exactly what goes out", () => {
+  // The invariant the whole ledger rests on. Checked across every combination
+  // of amount and both rates, because a one-cent gap here is somebody's money
+  // and there would be no way to say whose.
+  for (const cBps of [0, 250, 500, 1000, 1337, MAX_FEE_BPS]) {
+    for (const bBps of [0, 250, 500, 1000, 1337, MAX_FEE_BPS]) {
+      for (let deal = 1; deal <= 3_000; deal++) {
+        const m = dealSplit(deal, cBps, bBps);
+        assert.equal(
+          m.chargedCents - m.platformCents,
+          m.netCents,
+          `${deal}c at ${cBps}/${bBps}`,
+        );
+        assert.equal(m.creatorFeeCents + m.netCents, m.dealCents);
+        assert.equal(m.dealCents + m.brandFeeCents, m.chargedCents);
+        assert.equal(m.creatorFeeCents + m.brandFeeCents, m.platformCents);
+      }
     }
   }
+});
+
+test("dealSplit: the two sides are independent dials", () => {
+  // Nothing requires them to be equal; they just are today.
+  const creatorOnly = dealSplit(50_000, 1000, 0);
+  assert.equal(creatorOnly.chargedCents, 50_000);
+  assert.equal(creatorOnly.netCents, 45_000);
+  assert.equal(creatorOnly.platformCents, 5_000);
+
+  const brandOnly = dealSplit(50_000, 0, 1000);
+  assert.equal(brandOnly.chargedCents, 55_000);
+  assert.equal(brandOnly.netCents, 50_000);
+  assert.equal(brandOnly.platformCents, 5_000);
+});
+
+test("dealSplit: zero on both sides moves the deal untouched", () => {
+  assert.deepEqual(dealSplit(50_000, 0, 0), {
+    dealCents: 50_000,
+    brandFeeCents: 0,
+    chargedCents: 50_000,
+    creatorFeeCents: 0,
+    netCents: 50_000,
+    platformCents: 0,
+  });
+});
+
+test("dealSplit: an absurd rate is clamped on either side, never applied", () => {
+  const m = dealSplit(10_000, 9999, 9999);
+  assert.equal(m.creatorFeeCents, 5_000);
+  assert.equal(m.brandFeeCents, 5_000);
+  assert.equal(m.netCents, 5_000);
+  assert.equal(m.chargedCents, 15_000);
+});
+
+test("dealSplit: nonsense amounts floor at zero rather than going negative", () => {
+  for (const bad of [0, -500]) {
+    const m = dealSplit(bad, 500, 500);
+    assert.equal(m.dealCents, 0);
+    assert.equal(m.chargedCents, 0);
+    assert.equal(m.netCents, 0);
+    assert.equal(m.platformCents, 0);
+  }
+});
+
+test("dealSplit: awkward amounts round without drifting", () => {
+  const m = dealSplit(33_333, 500, 500);
+  assert.equal(m.creatorFeeCents, 1_667);
+  assert.equal(m.netCents, 31_666);
+  assert.equal(m.brandFeeCents, 1_667);
+  assert.equal(m.chargedCents, 35_000);
+  assert.equal(m.chargedCents - m.platformCents, m.netCents);
+});
+
+test("dealSplit: chargedCents is what Stripe will report on the webhook", () => {
+  // Pinned deliberately. The webhook compares Stripe's amount_total against
+  // this number, and comparing against the deal instead would reject every
+  // correct payment and strand the whole money loop at AWAITING.
+  assert.equal(dealSplit(50_000, 500, 500).chargedCents, 52_500);
+  assert.equal(dealSplit(15_000, 500, 500).chargedCents, 15_750);
 });
 
 /* -------------------------------------------------------- killSplit: no fee */
@@ -121,46 +153,84 @@ test("killSplit: the creator's share is whole and Nspiire takes nothing", () => 
   // consolation payment would be indefensible.
   assert.deepEqual(killSplit(100_000), { creatorCents: 30_000, brandCents: 70_000 });
   assert.deepEqual(killSplit(33_333), { creatorCents: 10_000, brandCents: 23_333 });
-  assert.deepEqual(killSplit(100_000, 10_000), {
+  assert.deepEqual(killSplit(100_000, 0, 10_000), {
     creatorCents: 100_000,
     brandCents: 0,
   });
-  assert.deepEqual(killSplit(100_000, 0), { creatorCents: 0, brandCents: 100_000 });
+  assert.deepEqual(killSplit(100_000, 0, 0), {
+    creatorCents: 0,
+    brandCents: 100_000,
+  });
 });
 
-test("killSplit: also adds up exactly", () => {
-  for (let cents = 1; cents <= 20_000; cents++) {
-    const s = killSplit(cents);
-    assert.equal(s.creatorCents + s.brandCents, cents);
+test("killSplit: the brand's own fee comes back as well", () => {
+  // A platform that kept its cut of a deal that died is the exact complaint
+  // creators and brands both make about the comparable sites. Nspiire earned
+  // nothing on either side, so everything that is not the creator's share goes
+  // back — including the 5% the brand paid on top.
+  const k = killSplit(100_000, 500);
+  assert.equal(k.creatorCents, 30_000);
+  assert.equal(k.brandCents, 75_000); // 105,000 charged less the kill fee
+  assert.equal(k.creatorCents + k.brandCents, 105_000);
+});
+
+test("killSplit: adds up to the charged total exactly, never the deal", () => {
+  for (const bBps of [0, 500, 1000]) {
+    for (let deal = 1; deal <= 5_000; deal++) {
+      const charged = dealSplit(deal, 0, bBps).chargedCents;
+      const k = killSplit(deal, bBps);
+      assert.equal(k.creatorCents + k.brandCents, charged, `${deal}c at ${bBps}`);
+    }
   }
 });
 
 /* ------------------------------------------------------------ the fee dial */
 
-test("feeBpsFromEnv: a blank var falls back instead of meaning zero", () => {
-  // This is the bug this test exists for. Number("") is 0, and this repo's own
-  // .env.local declares every NSPIIRE_* var as an empty string — so reading the
-  // var straight would set the platform fee to 0% on every machine where it is
-  // present but unfilled.
-  assert.equal(feeBpsFromEnv(""), DEFAULT_FEE_BPS);
-  assert.equal(feeBpsFromEnv("   "), DEFAULT_FEE_BPS);
-  assert.equal(feeBpsFromEnv(undefined), DEFAULT_FEE_BPS);
+test("the fee dials: a blank var falls back instead of meaning zero", () => {
+  // This is the bug these tests exist for. Number("") is 0, and this repo's own
+  // .env.local declares every NSPIIRE_* var as an empty string — so reading a
+  // var straight would set that side's fee to 0% on every machine where it is
+  // present but unfilled. Both sides, because there are two of them now and
+  // only testing one is how the other silently goes to zero.
+  for (const read of [creatorFeeBpsFromEnv, brandFeeBpsFromEnv]) {
+    const fallback = read(undefined);
+    assert.equal(read(""), fallback);
+    assert.equal(read("   "), fallback);
+  }
+  assert.equal(creatorFeeBpsFromEnv(undefined), DEFAULT_CREATOR_FEE_BPS);
+  assert.equal(brandFeeBpsFromEnv(undefined), DEFAULT_BRAND_FEE_BPS);
 });
 
-test("feeBpsFromEnv: an explicit zero IS honoured", () => {
-  // Waiving the fee is a real decision and must be expressible.
-  assert.equal(feeBpsFromEnv("0"), 0);
+test("the fee dials: an explicit zero IS honoured on either side", () => {
+  // Waiving one side's fee is a real decision and must be expressible.
+  assert.equal(creatorFeeBpsFromEnv("0"), 0);
+  assert.equal(brandFeeBpsFromEnv("0"), 0);
 });
 
-test("feeBpsFromEnv: unparseable values fall back rather than guessing", () => {
-  assert.equal(feeBpsFromEnv("fifteen"), DEFAULT_FEE_BPS);
-  assert.equal(feeBpsFromEnv("-500"), DEFAULT_FEE_BPS);
-  assert.equal(feeBpsFromEnv("1500.5"), DEFAULT_FEE_BPS);
+test("the fee dials: unparseable values fall back rather than guessing", () => {
+  for (const [read, fallback] of [
+    [creatorFeeBpsFromEnv, DEFAULT_CREATOR_FEE_BPS],
+    [brandFeeBpsFromEnv, DEFAULT_BRAND_FEE_BPS],
+  ] as const) {
+    assert.equal(read("fifteen"), fallback);
+    assert.equal(read("-500"), fallback);
+    assert.equal(read("1500.5"), fallback);
+  }
 });
 
-test("feeBpsFromEnv: a sane value is used and an absurd one is clamped", () => {
-  assert.equal(feeBpsFromEnv("1000"), 1000);
-  assert.equal(feeBpsFromEnv("90000"), MAX_FEE_BPS);
+test("the fee dials: a sane value is used and an absurd one is clamped", () => {
+  assert.equal(creatorFeeBpsFromEnv("250"), 250);
+  assert.equal(brandFeeBpsFromEnv("750"), 750);
+  assert.equal(creatorFeeBpsFromEnv("90000"), MAX_FEE_BPS);
+  assert.equal(brandFeeBpsFromEnv("90000"), MAX_FEE_BPS);
+});
+
+test("the default is 5% a side, 10% of the deal in total", () => {
+  assert.equal(DEFAULT_CREATOR_FEE_BPS, 500);
+  assert.equal(DEFAULT_BRAND_FEE_BPS, 500);
+  assert.equal(describeFee(DEFAULT_CREATOR_FEE_BPS), "5%");
+  const m = dealSplit(50_000, DEFAULT_CREATOR_FEE_BPS, DEFAULT_BRAND_FEE_BPS);
+  assert.equal(m.platformCents, 5_000); // 10% of the $500 deal
 });
 
 test("describeFee: says the rate the way a person would", () => {
@@ -296,19 +366,25 @@ test("killFeeEarned: an acceptance cancels it outright", () => {
 /* ----------------------------------------------------------------- the words */
 
 test("fundingLine: says where the money is, not what its status is", () => {
+  // 5% a side on a $1,000 deal: the brand is charged $1,050, and that is the
+  // amount in flight while it is in flight.
   const f = (o: Record<string, unknown>) =>
-    ({ amountCents: 100_000, feeBps: 1500, currency: "USD", ...o }) as Parameters<
-      typeof fundingLine
-    >[0];
+    ({
+      amountCents: 100_000,
+      creatorFeeBps: 500,
+      brandFeeBps: 500,
+      currency: "USD",
+      ...o,
+    }) as Parameters<typeof fundingLine>[0];
 
   assert.equal(fundingLine(null), "Not funded yet.");
   assert.equal(
     fundingLine(f({ status: "AWAITING" })),
-    "Waiting on $1,000 from the brand.",
+    "Waiting on $1,050 from the brand.",
   );
   assert.equal(
     fundingLine(f({ status: "FUNDED" })),
-    "$1,000 is with Stripe, waiting on the post.",
+    "$1,050 is with Stripe, waiting on the post.",
   );
   assert.equal(
     fundingLine(f({ status: "RELEASED", releasedCents: 85_000 })),
@@ -321,8 +397,8 @@ test("fundingLine: says where the money is, not what its status is", () => {
     "$300 paid as a kill fee, $700 returned.",
   );
   assert.equal(
-    fundingLine(f({ status: "RETURNED", returnedCents: 100_000 })),
-    "$1,000 returned to the brand.",
+    fundingLine(f({ status: "RETURNED", returnedCents: 105_000 })),
+    "$1,050 returned to the brand.",
   );
   assert.equal(
     fundingLine(f({ status: "VOID" })),
@@ -337,7 +413,8 @@ test("fundingLine: an off-platform payment never claims Stripe is holding it", (
     fundingLine({
       status: "FUNDED",
       amountCents: 100_000,
-      feeBps: 1500,
+      creatorFeeBps: 500,
+      brandFeeBps: 0,
       currency: "USD",
       offPlatform: true,
     }),
@@ -346,8 +423,27 @@ test("fundingLine: an off-platform payment never claims Stripe is holding it", (
 });
 
 test("payoutLine: names the commission rather than quietly netting it off", () => {
-  assert.equal(payoutLine(100_000, 1500), "$850 to you, after my 15% ($150).");
+  assert.equal(payoutLine(100_000, 500), "$950 to you, after my 5% ($50).");
   assert.equal(payoutLine(100_000, 0), "$1,000 to you.");
+});
+
+test("brandChargeLine: the fee is named before the brand pays it", () => {
+  // The brand-side complaint about every comparable marketplace is a surprise
+  // line on a bill. This is the sentence that prevents it.
+  assert.equal(
+    brandChargeLine(50_000, 500),
+    "$500 to the creator, plus my 5% ($25). You pay $525.",
+  );
+  assert.equal(brandChargeLine(50_000, 0), "$500 to fund.");
+});
+
+test("the two sides are told different true things about the same deal", () => {
+  // Neither side is quoted a number that includes the other's fee.
+  assert.equal(payoutLine(50_000, 500), "$475 to you, after my 5% ($25).");
+  assert.equal(
+    brandChargeLine(50_000, 500),
+    "$500 to the creator, plus my 5% ($25). You pay $525.",
+  );
 });
 
 test("the money formatter keeps the trailing cent", () => {

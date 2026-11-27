@@ -35,7 +35,8 @@ import {
   payoutLine,
   releaseVerdict,
   roundsLeft,
-  splitFor,
+  brandChargeLine,
+  dealSplit,
   type FundingStatus,
   type ReleaseVerdict,
 } from "@/lib/money/funding";
@@ -473,7 +474,8 @@ function DealMoney({
     status: FundingStatus;
     amountCents: number;
     currency: string;
-    feeBps: number;
+    creatorFeeBps: number;
+    brandFeeBps: number;
     offPlatform: boolean;
     note: string | null;
   } | null;
@@ -482,7 +484,8 @@ function DealMoney({
     status: FundingStatus;
     amountCents: number;
     currency: string;
-    feeBps: number;
+    creatorFeeBps: number;
+    brandFeeBps: number;
     offPlatform: boolean;
     note: string | null;
     releasedCents: number | null;
@@ -542,8 +545,23 @@ function DealMoney({
         <div className="rounded-xl border border-neutral-200 px-4 py-4 dark:border-neutral-800">
           <p className="text-sm font-medium">{fundingLine(live)}</p>
           <p className={hint}>
-            {payoutLine(live.amountCents, live.feeBps, live.currency)} My cut is{" "}
-            {describeFee(live.feeBps)}, fixed when this funding was opened.
+            {brandChargeLine(live.amountCents, live.brandFeeBps, live.currency)}
+          </p>
+          <p className={hint}>
+            {payoutLine(live.amountCents, live.creatorFeeBps, live.currency)}
+          </p>
+          <p className={hint}>
+            Nspiire keeps{" "}
+            {new Intl.NumberFormat("en-US", {
+              style: "currency",
+              currency: live.currency,
+            }).format(
+              dealSplit(live.amountCents, live.creatorFeeBps, live.brandFeeBps)
+                .platformCents / 100,
+            )}{" "}
+            — {describeFee(live.creatorFeeBps)} from {creatorName} and{" "}
+            {describeFee(live.brandFeeBps)} from the brand, both fixed when this
+            funding was opened.
           </p>
           {live.note && (
             <p className="mt-2 text-xs italic text-neutral-500">{live.note}</p>
@@ -617,7 +635,13 @@ function DealMoney({
                       style: "currency",
                       currency: live.currency,
                       maximumFractionDigits: 0,
-                    }).format(splitFor(live.amountCents, live.feeBps).netCents / 100)}
+                    }).format(
+                      dealSplit(
+                        live.amountCents,
+                        live.creatorFeeBps,
+                        live.brandFeeBps,
+                      ).netCents / 100,
+                    )}
                   </SubmitButton>
                 </form>
               )}

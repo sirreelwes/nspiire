@@ -283,14 +283,44 @@ export async function createCustomer(input: {
 export async function fundingCheckout(input: {
   fundingId: string;
   dealId: string;
-  amountCents: number;
+  /** The agreed placement price. */
+  dealCents: number;
+  /** Nspiire's fee to the brand, shown as its own line. Zero omits the line. */
+  brandFeeCents: number;
   currency: string;
   customerId: string | null;
   customerEmail: string;
   productName: string;
+  feeName: string;
   successUrl: string;
   cancelUrl: string;
 }): Promise<{ url: string; sessionId: string }> {
+  const currency = input.currency.toLowerCase();
+  // Two lines, not one total. The brand-side complaint about every comparable
+  // marketplace is a surprise line on a bill, so the fee is named and priced
+  // separately on Stripe's own page — the last screen before they pay, and the
+  // receipt they keep afterwards.
+  const lineItems: Array<Record<string, unknown>> = [
+    {
+      quantity: 1,
+      price_data: {
+        currency,
+        unit_amount: input.dealCents,
+        product_data: { name: input.productName },
+      },
+    },
+  ];
+  if (input.brandFeeCents > 0) {
+    lineItems.push({
+      quantity: 1,
+      price_data: {
+        currency,
+        unit_amount: input.brandFeeCents,
+        product_data: { name: input.feeName },
+      },
+    });
+  }
+
   const session = await call<{ id: string; url: string }>(
     "POST",
     "/v1/checkout/sessions",
@@ -301,16 +331,7 @@ export async function fundingCheckout(input: {
       // ACH as well as cards: a $5,000 placement on a card is an interchange
       // bill nobody needs, and ACH cannot be charged back on a whim.
       payment_method_types: ["card", "us_bank_account"],
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: input.currency.toLowerCase(),
-            unit_amount: input.amountCents,
-            product_data: { name: input.productName },
-          },
-        },
-      ],
+      line_items: lineItems,
       success_url: input.successUrl,
       cancel_url: input.cancelUrl,
       client_reference_id: input.fundingId,

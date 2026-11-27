@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { dealSplit } from "@/lib/money/funding";
 import {
   SignatureError,
   readCheckoutCompleted,
@@ -78,6 +79,8 @@ export async function POST(request: Request) {
       id: true,
       status: true,
       amountCents: true,
+      creatorFeeBps: true,
+      brandFeeBps: true,
       currency: true,
       paymentIntentId: true,
     },
@@ -96,14 +99,27 @@ export async function POST(request: Request) {
   // down, for a human to look at. Silently accepting a short payment would
   // mean a creator making content for money that isn't there, which is the
   // single thing this design exists to prevent.
+  //
+  // What Stripe reports is the CHARGED total — the deal plus the brand's share
+  // of the fee, which is what the two Checkout line items add up to. The row
+  // stores the deal, so the comparison has to be against the computed charge,
+  // from the rates snapshotted on this row rather than today's config.
+  // Comparing against amountCents instead would reject every correct payment
+  // and leave the whole money loop stuck at AWAITING, with no creator ever
+  // cleared to work and nothing in the logs but "amount does not match".
+  const owed = dealSplit(
+    funding.amountCents,
+    funding.creatorFeeBps,
+    funding.brandFeeBps,
+  ).chargedCents;
   if (
-    completed.amountCents !== funding.amountCents ||
+    completed.amountCents !== owed ||
     (completed.currency ?? funding.currency) !== funding.currency
   ) {
     await prisma.funding.update({
       where: { id: funding.id },
       data: {
-        note: `Stripe reported ${completed.amountCents} ${completed.currency} against ${funding.amountCents} ${funding.currency} owed. Left unfunded for a human to read.`,
+        note: `Stripe reported ${completed.amountCents} ${completed.currency} against ${owed} ${funding.currency} owed (${funding.amountCents} deal + brand fee). Left unfunded for a human to read.`,
       },
     });
     return ok("amount does not match the funding");

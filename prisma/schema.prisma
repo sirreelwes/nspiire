@@ -379,13 +379,20 @@ model Funding {
   amountCents Int
   currency    String @default("USD")
 
-  /// Nspiire's success fee, in basis points, taken off the CREATOR's side —
-  /// a commission, the way a manager's is, not a surcharge on the brand.
+  /// Nspiire's fee, in basis points, charged half to each side: taken OFF the
+  /// creator's payout and added ON TOP of the brand's bill. Two columns, not
+  /// one halved, so either side can move without the other.
   ///
-  /// Snapshotted per funding, never read live from config, so changing the
-  /// platform rate tomorrow cannot quietly restate what a creator was shown
+  /// `amountCents` above is the DEAL — what the creator was promised before
+  /// their own fee. The brand is charged amountCents + brandFee; the creator
+  /// receives amountCents - creatorFee. dealSplit() in lib/money/funding.ts is
+  /// the only place that arithmetic lives.
+  ///
+  /// Both snapshotted per funding, never read live from config, so changing a
+  /// platform rate tomorrow cannot quietly restate what either side was shown
   /// and agreed to today.
-  feeBps Int
+  creatorFeeBps Int
+  brandFeeBps   Int
 
   status FundingStatus @default(AWAITING)
 

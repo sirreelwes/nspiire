@@ -238,7 +238,11 @@ export default async function CreatorWorkPage(props: PageProps<"/creator/work">)
                   the moment they decide to pick up a camera. */}
               <p className="mt-2 text-base leading-snug text-neutral-500">
                 Paid for already — it&apos;s held at Stripe, not with the brand.{" "}
-                {payoutLine(r.terms.amountCents ?? 0, r.funding?.feeBps ?? 0, r.terms.currency)}{" "}
+                {payoutLine(
+                  r.terms.amountCents ?? 0,
+                  r.funding?.creatorFeeBps ?? 0,
+                  r.terms.currency,
+                )}{" "}
                 It comes to you once the post is up and I&apos;ve checked it.
               </p>
               <CutForm dealId={r.deal.id} next={1} owed={r.terms.deliverables} />

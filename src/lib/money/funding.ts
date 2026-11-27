@@ -59,18 +59,55 @@ export class InvalidSettlementError extends Error {
 /* ------------------------------------------------------------------ dials */
 
 /**
- * Nspiire's success fee, in basis points, taken off the CREATOR's side — a
- * commission like a manager's, not a surcharge on the brand. Brands paying was
- * ruled out: it would put Nspiire on the other side of the table from the
- * person it represents.
+ * Nspiire's success fee: 10% of a deal, charged HALF TO EACH SIDE — 5% off the
+ * creator's payout and 5% added to the brand's bill. Decided 2026-11-27.
  *
- * 1500 is a PLACEHOLDER. Managers take 10–20% and this sits in the middle of
- * that, but it is a business decision nobody has made yet, so it is an env var
- * and every funding snapshots the rate it was created with.
+ * Splitting it was Wes's call, and it is better than the 10%-off-the-creator
+ * it replaced. The earlier rule was that brands must not pay, on the grounds
+ * that taking money from the brand puts Nspiire across the table from the
+ * person it represents — but that reasoning only holds when the brand pays
+ * INSTEAD of the creator. Shared, it does the opposite: the creator's side
+ * halves, and the creator is the scarce party this product has to win.
+ *
+ * Why the total is still 10% of the deal, and the earlier reasoning for it:
+ *
+ * The rate follows from who this is for. Nspiire's whole premise is creators
+ * WITHOUT managers — and a creator without one has usually already declined to
+ * give 15–20% to somebody who would at least pitch, negotiate and chase on
+ * their behalf. Nspiire does not negotiate: the brand states a band and the
+ * creator decides. Charging a manager's rate for less than a manager's job is
+ * the one pricing mistake this product cannot afford, because the person being
+ * overcharged is the person it claims to represent. The comparison a creator
+ * will actually make is against the direct marketplaces, which sit at 10%.
+ *
+ * It clears costs with room: after Stripe (2.9% + 30c on the charge, 0.25% +
+ * 25c on the payout, $2 per active Express account per month) 10% nets ~6% of
+ * a card-funded deal and ~9% of an ACH one, and breaks even at $38. There is
+ * no cost of goods beyond that.
+ *
+ * Direction matters too. Raising this later is survivable and, because every
+ * funding snapshots its own rate, it never restates a deal either side has
+ * seen. Cutting it after creators have anchored on a number is not.
+ *
+ * Known soft spot: on a sub-$150 card deal the margin is a few dollars. If
+ * small deals turn out to dominate, the answer is a minimum fee, not a higher
+ * percentage — a floor costs a $120 deal something explicable, where 15%
+ * costs every creator on the roster their goodwill.
+ *
+ * One thing the split changes that is worth knowing: the brand's fee is added
+ * ON TOP of the deal rather than taken out of it, so a brand that agreed $500
+ * is charged $525. The alternative — deducting both fees from one $500 charge
+ * — would mean the creator's "$500 deal" quietly became $450, which is the
+ * sort of arithmetic that makes a marketplace feel like it is skimming. The
+ * agreed number is what the creator is owed before their own fee, full stop.
+ *
+ * The two sides are separate dials, not one halved, so one can move without
+ * the other. They are not required to be equal; they just are today.
  */
-export const DEFAULT_FEE_BPS = 1500;
+export const DEFAULT_CREATOR_FEE_BPS = 500;
+export const DEFAULT_BRAND_FEE_BPS = 500;
 
-/** Above this, a mistyped env var is doing damage rather than setting a price. */
+/** Above this, on either side, a mistyped env var is doing damage. */
 export const MAX_FEE_BPS = 5000;
 
 /**
@@ -111,24 +148,37 @@ export const REVIEW_DAYS = 5;
 export const LIVE_WINDOW_DAYS = 30;
 
 /**
- * The configured fee, clamped. A broken env var must not price a deal.
+ * A configured rate, clamped. A broken env var must not price a deal.
  *
  * The blank check is not pedantry: this repo's own .env.local declares its
  * NSPIIRE_* vars as empty strings, and `Number("")` is 0 — so reading the
  * number straight would have set the platform fee to 0% on every machine
  * where the var exists but was never filled in. A var that is present and
- * empty means unset; a var that genuinely says "0" is honoured.
+ * empty means unset; a var that genuinely says "0" is honoured, because
+ * waiving one side's fee is a real decision and has to be expressible.
  */
-export function feeBpsFromEnv(raw = process.env.NSPIIRE_FEE_BPS): number {
-  if (raw == null || String(raw).trim() === "") return DEFAULT_FEE_BPS;
+function rateFromEnv(raw: string | undefined, fallback: number): number {
+  if (raw == null || String(raw).trim() === "") return fallback;
   const n = Number(String(raw).trim());
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) {
-    return DEFAULT_FEE_BPS;
-  }
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) return fallback;
   return Math.min(n, MAX_FEE_BPS);
 }
 
-/** 1500 -> "15%", 1250 -> "12.5%". */
+/** The creator's side, from NSPIIRE_CREATOR_FEE_BPS. */
+export function creatorFeeBpsFromEnv(
+  raw = process.env.NSPIIRE_CREATOR_FEE_BPS,
+): number {
+  return rateFromEnv(raw, DEFAULT_CREATOR_FEE_BPS);
+}
+
+/** The brand's side, from NSPIIRE_BRAND_FEE_BPS. */
+export function brandFeeBpsFromEnv(
+  raw = process.env.NSPIIRE_BRAND_FEE_BPS,
+): number {
+  return rateFromEnv(raw, DEFAULT_BRAND_FEE_BPS);
+}
+
+/** 500 -> "5%", 1250 -> "12.5%". */
 export function describeFee(bps: number): string {
   const pct = bps / 100;
   return `${Number.isInteger(pct) ? pct : pct.toFixed(2).replace(/0$/, "")}%`;
@@ -136,34 +186,66 @@ export function describeFee(bps: number): string {
 
 /* ------------------------------------------------------------------- split */
 
-export type Split = {
-  /** What the brand committed. */
-  grossCents: number;
-  /** Nspiire's commission. */
-  feeCents: number;
+export type DealSplit = {
+  /** The agreed placement price — the number the two sides shook on. */
+  dealCents: number;
+  /** Nspiire's fee to the brand, added ON TOP of the deal. */
+  brandFeeCents: number;
+  /** What the brand's card or bank is actually charged. */
+  chargedCents: number;
+  /** Nspiire's fee to the creator, taken OFF the deal. */
+  creatorFeeCents: number;
   /** What reaches the creator's bank. */
   netCents: number;
+  /** What Nspiire keeps: both fees. */
+  platformCents: number;
 };
 
 /**
- * Gross into fee and net.
+ * One deal, split both ways. The single definition of the money.
  *
- * The fee is rounded and the net is the REMAINDER, never rounded separately —
- * so fee + net is always exactly gross and no cent is invented or lost. Doing
- * both sides independently is how a ledger ends up a penny off and nobody can
- * say which side owns it.
+ * Two rates, because the fee is charged half to each side: the brand pays the
+ * deal plus its share, the creator receives the deal less theirs. Neither side
+ * is told a number that includes the other's fee, and neither is quietly
+ * carrying the whole cost.
+ *
+ * Each fee is rounded and the counterpart is the REMAINDER, never rounded
+ * separately — so `creatorFee + net` is exactly the deal, and
+ * `charged - platform` is exactly the net. Rounding both sides independently
+ * is how a ledger ends up a penny off with nobody able to say which side owns
+ * it, and here the penny would be somebody's actual money.
+ *
+ * The invariant that matters: what comes in, minus what Nspiire keeps, is
+ * exactly what goes out. It holds by construction rather than by arithmetic
+ * luck, because `chargedCents` is built from the same two rounded fees that
+ * `platformCents` is.
  */
-export function splitFor(grossCents: number, feeBps: number): Split {
-  const gross = Math.max(0, Math.round(grossCents));
-  const bps = Math.min(Math.max(0, Math.round(feeBps)), MAX_FEE_BPS);
-  const feeCents = Math.round((gross * bps) / 10_000);
-  return { grossCents: gross, feeCents, netCents: gross - feeCents };
+export function dealSplit(
+  dealCents: number,
+  creatorFeeBps: number,
+  brandFeeBps: number,
+): DealSplit {
+  const deal = Math.max(0, Math.round(dealCents));
+  const cBps = Math.min(Math.max(0, Math.round(creatorFeeBps)), MAX_FEE_BPS);
+  const bBps = Math.min(Math.max(0, Math.round(brandFeeBps)), MAX_FEE_BPS);
+
+  const creatorFeeCents = Math.round((deal * cBps) / 10_000);
+  const brandFeeCents = Math.round((deal * bBps) / 10_000);
+
+  return {
+    dealCents: deal,
+    brandFeeCents,
+    chargedCents: deal + brandFeeCents,
+    creatorFeeCents,
+    netCents: deal - creatorFeeCents,
+    platformCents: creatorFeeCents + brandFeeCents,
+  };
 }
 
 export type KillSplit = {
   /** Paid to the creator for work they did that was not accepted. */
   creatorCents: number;
-  /** Returned to the brand. */
+  /** Returned to the brand, their own fee included. */
   brandCents: number;
 };
 
@@ -175,13 +257,21 @@ export type KillSplit = {
  * The creator's share is whole and the brand gets the exact remainder.
  */
 export function killSplit(
-  grossCents: number,
+  dealCents: number,
+  brandFeeBps: number = 0,
   killBps: number = KILL_FEE_BPS,
 ): KillSplit {
-  const gross = Math.max(0, Math.round(grossCents));
+  const deal = Math.max(0, Math.round(dealCents));
   const bps = Math.min(Math.max(0, Math.round(killBps)), 10_000);
-  const creatorCents = Math.round((gross * bps) / 10_000);
-  return { creatorCents, brandCents: gross - creatorCents };
+  const creatorCents = Math.round((deal * bps) / 10_000);
+  // The brand's own fee comes back as well. No placement happened, so Nspiire
+  // earned nothing on either side — and a platform that kept its cut of a deal
+  // that died is the complaint creators and brands both make about the sites
+  // this one is trying to beat. Everything that came in that is not the
+  // creator's share goes back.
+  const bFee = Math.min(Math.max(0, Math.round(brandFeeBps)), MAX_FEE_BPS);
+  const chargedCents = deal + Math.round((deal * bFee) / 10_000);
+  return { creatorCents, brandCents: chargedCents - creatorCents };
 }
 
 /* ------------------------------------------------------------------- gates */
@@ -189,7 +279,8 @@ export function killSplit(
 type FundingLike = {
   status: FundingStatus;
   amountCents: number;
-  feeBps: number;
+  creatorFeeBps: number;
+  brandFeeBps: number;
   offPlatform?: boolean;
 };
 
@@ -320,14 +411,20 @@ export function fundingLine(
 ): string {
   if (!funding) return "Not funded yet.";
   const cur = funding.currency ?? "USD";
-  const { netCents } = splitFor(funding.amountCents, funding.feeBps);
+  // The charged total, not the deal: while money is in flight, the amount that
+  // matters is the amount actually held, and that includes the brand's fee.
+  const { netCents, chargedCents } = dealSplit(
+    funding.amountCents,
+    funding.creatorFeeBps,
+    funding.brandFeeBps,
+  );
   switch (funding.status) {
     case "AWAITING":
-      return `Waiting on ${MONEY(funding.amountCents, cur)} from the brand.`;
+      return `Waiting on ${MONEY(chargedCents, cur)} from the brand.`;
     case "FUNDED":
       return funding.offPlatform
-        ? `${MONEY(funding.amountCents, cur)} recorded as received, held off-platform.`
-        : `${MONEY(funding.amountCents, cur)} is with Stripe, waiting on the post.`;
+        ? `${MONEY(chargedCents, cur)} recorded as received, held off-platform.`
+        : `${MONEY(chargedCents, cur)} is with Stripe, waiting on the post.`;
     case "RELEASED":
       return `${MONEY(funding.releasedCents ?? netCents, cur)} paid out.`;
     case "PART_RELEASED":
@@ -336,7 +433,7 @@ export function fundingLine(
         cur,
       )} returned.`;
     case "RETURNED":
-      return `${MONEY(funding.returnedCents ?? funding.amountCents, cur)} returned to the brand.`;
+      return `${MONEY(funding.returnedCents ?? chargedCents, cur)} returned to the brand.`;
     case "VOID":
       return "Cancelled before anything was paid.";
   }
@@ -344,16 +441,39 @@ export function fundingLine(
 
 /** What the creator will actually bank, with the commission named. */
 export function payoutLine(
-  amountCents: number,
-  feeBps: number,
+  dealCents: number,
+  creatorFeeBps: number,
   currency = "USD",
 ): string {
-  const { feeCents, netCents } = splitFor(amountCents, feeBps);
-  if (feeCents === 0) return `${MONEY(netCents, currency)} to you.`;
-  return `${MONEY(netCents, currency)} to you, after my ${describeFee(feeBps)} (${MONEY(
-    feeCents,
-    currency,
-  )}).`;
+  const { creatorFeeCents, netCents } = dealSplit(dealCents, creatorFeeBps, 0);
+  if (creatorFeeCents === 0) return `${MONEY(netCents, currency)} to you.`;
+  return `${MONEY(netCents, currency)} to you, after my ${describeFee(
+    creatorFeeBps,
+  )} (${MONEY(creatorFeeCents, currency)}).`;
+}
+
+/**
+ * The brand's side of the same deal.
+ *
+ * Says the fee out loud and separately, before they pay it. The brand-side
+ * complaint about every comparable marketplace is a surprise line on a bill,
+ * so the number a brand is charged should never be the first place they learn
+ * what the fee was.
+ */
+export function brandChargeLine(
+  dealCents: number,
+  brandFeeBps: number,
+  currency = "USD",
+): string {
+  const { dealCents: deal, brandFeeCents, chargedCents } = dealSplit(
+    dealCents,
+    0,
+    brandFeeBps,
+  );
+  if (brandFeeCents === 0) return `${MONEY(deal, currency)} to fund.`;
+  return `${MONEY(deal, currency)} to the creator, plus my ${describeFee(
+    brandFeeBps,
+  )} (${MONEY(brandFeeCents, currency)}). You pay ${MONEY(chargedCents, currency)}.`;
 }
 
 /* -------------------------------------------------------- release judgement */
