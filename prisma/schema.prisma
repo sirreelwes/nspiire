@@ -666,6 +666,20 @@ model Call {
 
   format        String?
   deliverables  String?
+  /// Where the clothes are. A link to the brand's own collection page, a
+  /// Drive folder, a lookbook — whatever they already have, because a call
+  /// for a winter edit is mostly its pictures and "make something wintry"
+  /// cannot be reviewed against anything.
+  ///
+  /// A LINK, never an upload, for the same reason Submission.url is one: an
+  /// uploader is storage, image rights and a moderation queue before it is a
+  /// loop. The sound side has had this since the start (SoundBrief.trackUrl);
+  /// this is its equivalent for everyone else.
+  ///
+  /// Always written through normalizeLookbookUrl() (lib/calls/lookbook.ts),
+  /// which is the only thing standing between brand-typed text and an href a
+  /// creator clicks. Never put a raw form value in this column.
+  lookbookUrl   String?
   /// The brand's own words about pay, on calls written before there was a
   /// band. Still read as the display line for those rows — nothing backfills
   /// it, because a number nobody typed is a number this app made up.

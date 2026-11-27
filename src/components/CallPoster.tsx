@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { payParts } from "@/lib/calls/match";
 import {
   callMeta,
   closesIn,
@@ -45,6 +46,7 @@ export function Poster({
   company,
   vibe,
   format,
+  pay,
   tall,
   children,
 }: {
@@ -52,6 +54,12 @@ export function Poster({
   company: string;
   vibe?: string | null;
   format?: string | null;
+  /**
+   * What it pays, from `payParts()` — the amount and its unit kept apart so
+   * the figure can be set large. Opposite the company name, because it is the
+   * fact a creator decides on and the one they are scrolling to find.
+   */
+  pay?: { amount: string; unit: string | null } | null;
   /** The detail page gets more room; the feed card gets less. */
   tall?: boolean;
   children?: React.ReactNode;
@@ -72,11 +80,52 @@ export function Poster({
         ].join(", "),
       }}
     >
-      {/* The company, set like a credit line rather than a logo lockup —
-          small, letter-spaced, out of the way of the words that matter. */}
-      <p className="relative z-10 text-xs font-medium uppercase tracking-[0.22em] text-white/75 sm:text-sm">
-        {company}
-      </p>
+      {/* The credit line and the price, at opposite ends of the same row.
+          The company is set small and letter-spaced, out of the way of the
+          words that matter; the price is the loudest thing up here after the
+          headline, because "what does it pay" is the question a creator is
+          actually scrolling with. */}
+      {/* Wraps rather than clips. Below about 340px the credit line and the
+          price together need more than the row has, and the card's own
+          overflow-hidden means the loser is silently cut off mid-number —
+          "$400–2,00". Allowed to wrap, the price drops to its own line and
+          stays right-aligned, which is a worse layout and a readable one. */}
+      <div className="relative z-10 flex flex-wrap items-start justify-between gap-x-5 gap-y-2">
+        <p className="text-xs font-medium uppercase tracking-[0.22em] text-white/75 sm:text-sm">
+          {company}
+        </p>
+
+        {pay && (
+          /* Wider on a phone than on a desktop, which looks backwards and
+             is not: at 375px a plain "$400–2,000" is already most of the
+             line, and half the row breaks it across two. The company name
+             is small and wraps without complaint, so it yields first. */
+          <p className="ml-auto max-w-[62%] shrink-0 text-right sm:max-w-[48%]">
+            {pay.unit ? (
+              <>
+                <span
+                  className={`block font-display font-medium leading-none tracking-tight text-white ${
+                    tall ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl"
+                  }`}
+                >
+                  {pay.amount}
+                </span>
+                <span className="mt-1.5 block text-[0.6875rem] uppercase tracking-[0.18em] text-white/70 sm:text-xs">
+                  {pay.unit}
+                </span>
+              </>
+            ) : (
+              /* No unit means this is the brand's own free-text line from
+                 before the band — a phrase, not a figure. Set at the credit
+                 line's weight so a long one wraps quietly instead of
+                 shouting a sentence across the poster. */
+              <span className="block text-sm leading-snug text-white/85 sm:text-base">
+                {pay.amount}
+              </span>
+            )}
+          </p>
+        )}
+      </div>
 
       <div className="relative z-10">
         {vibe && (
@@ -114,12 +163,19 @@ export function CallCard({
   forYou,
   /** What this creator has already done about it, if anything. */
   standing,
+  /**
+   * The audience this call asks for, when this creator is under it. Set, and
+   * the card says so quietly rather than being removed from the feed: they
+   * can still read it, and the number is the only thing in the way.
+   */
+  needs,
 }: {
   call: CallCardData;
   href: string;
   chosenCount?: number;
   forYou?: boolean;
   standing?: string | null;
+  needs?: string | null;
 }) {
   const meta = callMeta(call);
   const spots = spotsLine(call.spots, chosenCount);
@@ -142,12 +198,22 @@ export function CallCard({
           company={call.brandAccount.companyName}
           vibe={overline}
           format={call.format}
+          pay={payParts(call)}
         />
 
         <div className="px-6 py-6 sm:px-8">
           {(forYou || standing) && (
             <p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-[var(--logo-accent)] sm:text-sm">
               {standing ?? "Looks like you"}
+            </p>
+          )}
+
+          {/* Grey, never the accent. The accent is for the marks that mean
+              "this is yours"; a card you cannot answer yet must not wear the
+              same colour as one you can. */}
+          {needs && (
+            <p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-neutral-400 sm:text-sm">
+              Needs {needs}
             </p>
           )}
 

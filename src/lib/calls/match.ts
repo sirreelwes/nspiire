@@ -107,12 +107,39 @@ export function payLine(call: {
   payMaxCents: number | null;
   payRange: string | null;
 }): string | null {
+  const parts = payParts(call);
+  if (!parts) return null;
+  return parts.unit ? `${parts.amount} ${parts.unit}` : parts.amount;
+}
+
+/**
+ * The same figure as payLine(), split in two.
+ *
+ * The poster sets the amount large and the unit quiet underneath it, which one
+ * string cannot express. One definition, two shapes — payLine() joins these
+ * back rather than formatting money a second time somewhere else.
+ *
+ * A null `unit` means the amount is not a figure at all but the brand's own
+ * old free-text words. There is no number to pull out of those, and a surface
+ * that sets them like a price will set a sentence 30 pixels tall.
+ */
+export function payParts(call: {
+  payMinCents: number | null;
+  payMaxCents: number | null;
+  payRange: string | null;
+}): { amount: string; unit: string | null } | null {
   const band = payBand(call);
-  if (!band) return call.payRange?.trim() || null;
-  if (band.minCents === band.maxCents) {
-    return `${formatMoney(band.minCents)} a post`;
+  if (!band) {
+    const words = call.payRange?.trim();
+    return words ? { amount: words, unit: null } : null;
   }
-  return `$${dollars(band.minCents)}–${dollars(band.maxCents)} a post`;
+  if (band.minCents === band.maxCents) {
+    return { amount: formatMoney(band.minCents), unit: "a post" };
+  }
+  return {
+    amount: `$${dollars(band.minCents)}–${dollars(band.maxCents)}`,
+    unit: "a post",
+  };
 }
 
 /**
