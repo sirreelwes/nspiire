@@ -32,39 +32,56 @@
   line-height: 1;
 }
 
-/* border-box, so the declared width IS the outer width — getting that wrong
-   adds both borders to it and hangs the feet past the stems. The stroke equals
-   the stem width, so the feet read as continuations of the two uprights.
-   A true half circle: height and corner radius are both half the width. */
+/*
+ * The arch. An SVG arc, not a CSS border, because border-radius can only draw
+ * a quarter ellipse per corner and an ellipse's tangent at its widest point is
+ * VERTICAL — so however flat you make it, the arch lands on the letters
+ * straight down and reads as an upside-down U dropped over them. A circular
+ * arc shallower than a half circle meets the springing line at an angle
+ * instead, which is what makes it an arch and not a staple.
+ *
+ * The viewBox is in thousandths of an em with the springing line at y=0, so
+ * the numbers below are the same measurements the rest of this file uses.
+ * Chord 0.545em — the arc springs from directly above each II stem CENTRE
+ * (0.1225em and 0.6675em), not from the outer edges, so its feet line up with
+ * the strokes they span. Rise 0.11em over that chord gives radius 0.3925em;
+ * the ends meet the springing line at 44 degrees. Stroke 0.085em, one stem
+ * width, constant the whole way round — a stroked arc keeps its weight, where
+ * a border's two offset ellipses pinch thin at the shoulders.
+ */
 .arc {
   position: absolute;
   display: block;
-  box-sizing: border-box;
-  /* Measured: with line-height 1 the text baseline sits 0.1525em above this
-     span's bottom edge and Jost's cap height is 0.70em (I, H, E and P all
-     measure exactly that; N reads 0.735 only because its diagonal's apex
-     overshoots). So the stems stop at 0.8525em — and the feet stop 0.055em
-     ABOVE that, the same clearance the diagonal keeps. Nothing in the mark
-     touches the two uprights; that is what lets them read as two separate
-     strokes. Depends on line-height: 1. */
-  bottom: 0.9075em;
-  border: 0.085em solid var(--logo-accent, #bf5700);
-  border-bottom: none;
+  fill: none;
+  stroke: var(--logo-accent, #bf5700);
+  stroke-width: 85;
 }
 
+/* Measured: with line-height 1 the text baseline sits 0.1525em above .mark's
+   bottom edge and Jost's cap height is 0.70em (I, H, E and P all measure
+   exactly that; N reads 0.735 only because its diagonal's apex overshoots).
+   The springing line sits at 0.84em above the baseline, which drops the
+   lowest ink — the outer corner of the angled end — 0.11em clear of the cap
+   line. Twice the 0.055em the diagonal keeps inside the N, because this gap
+   is read against the open space above the letters rather than between two
+   strokes. Nothing in the mark touches the two uprights; that is what lets
+   them read as two separate strokes. Depends on line-height: 1.
+   The box is 0.2em tall and the springing line sits 0.16em down it, so the
+   box bottom runs 0.04em below the springing line: 0.9925 - 0.04em. */
 .arcWord {
   left: 0.08em;
-  width: 0.63em;
-  height: 0.315em;
-  border-radius: 0.315em 0.315em 0 0;
+  bottom: 0.9525em;
+  width: 0.64em;
+  height: 0.2em;
 }
 
-/* The N's stems sit 0.015em closer together than the II's. */
+/* The N's right stem centres 0.015em further left than the II's, so the chord
+   is 0.53em and the radius 0.3742em — same rise, same stroke, same clearance. */
 .arcMark {
   left: 0.08em;
-  width: 0.615em;
-  height: 0.3075em;
-  border-radius: 0.3075em 0.3075em 0 0;
+  bottom: 0.9525em;
+  width: 0.625em;
+  height: 0.2em;
 }
 
 /*
@@ -134,7 +151,8 @@
      fiction and the arc would bleed into whatever sits above. */
   display: inline-block;
   font-size: min(calc(100cqw / 5.8711), 108px);
-  /* The arc clears .mark's top by 0.2225em (it sits at bottom 0.9075em and is
-     0.315em tall, against a 1em line box), so this reserves room for it. */
-  padding-top: 0.34em;
+  /* The arc clears .mark's top by 0.1525em (it sits at bottom 0.9525em and is
+     0.2em tall, against a 1em line box), so this reserves room for it plus a
+     little over 0.1em of air above the apex. */
+  padding-top: 0.27em;
 }

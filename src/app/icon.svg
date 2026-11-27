@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-182.5 -384.25 1140 1140" role="img" aria-label="Nspiire">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-148 -314 1070 1070" role="img" aria-label="Nspiire">
   <!--
     The Nspiire mark — identical geometry to <LogoMark> in src/components/Logo,
     so the favicon and the in-app mark are the same drawing.
@@ -10,9 +10,19 @@
     ~34. The diagonal's thickness is 85 measured PERPENDICULAR to its run —
     one stem width.
 
-    Nothing touches the two uprights: the arc stops 55 short of the cap line,
-    and the diagonal is cut vertically at x=220 and x=555 — the same clearance,
-    0.055em at the logotype's scale.
+    Nothing touches the two uprights. The arch is a SHALLOW circular arc, not
+    a half circle: its centreline springs from above each stem's centre
+    (x=122.5 and x=652.5, a chord of 530) on a springing line at y=-140, and
+    rises only 110. That puts it on a radius of 374.2 and lands its ends at 44
+    degrees. A half circle would meet the letters straight down and read as an
+    upside-down U sitting on them. Drawn as a FILLED band of two concentric
+    arcs (416.7 and 331.7, one stem width apart) with its ends cut radially —
+    exactly what an 85-wide butt-capped stroke of that centreline covers, but
+    as a fill, so src/lib/mark can hand the same path to a rasteriser.
+    The lowest ink clears the cap line by 110 (0.11em at the logotype's
+    scale). The diagonal is cut vertically at x=220 and x=555, a tighter 55 —
+    that gap is read between two strokes, not against the open space above
+    the mark.
 
     Framed with only ~22 of padding so the mark renders as large as a square
     icon allows. It is a tall, narrow mark, so height is the constraint: at a
@@ -26,7 +36,7 @@
       :root { --ink: #ededed; --accent: #bf5700; }
     }
   </style>
-  <path fill="var(--accent)" d="M80,-55 A307.5,307.5 0 0 1 695,-55 L610,-55 A222.5,222.5 0 0 0 165,-55 Z" />
+  <path fill="var(--accent)" d="M92.402,-170.006 A416.7,416.7 0 0 1 682.598,-170.006 L622.402,-109.994 A331.7,331.7 0 0 0 152.598,-109.994 Z" />
   <polygon fill="var(--ink)" points="80,-34 165,55 165,700 80,700" />
   <polygon fill="var(--ink)" points="610,0 695,0 695,734 610,645" />
   <polygon fill="var(--accent)" points="220,112 555,464 555,588 220,236" />

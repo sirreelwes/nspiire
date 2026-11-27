@@ -3,6 +3,10 @@ import styles from "./Logo.module.css";
 /**
  * The Nspiire logo — blueprint brand mark.
  *
+ * The arch is an SVG arc, not a CSS border-radius: see .arc in the stylesheet
+ * for why. Its viewBox is in thousandths of an em with the springing line at
+ * y=0, so it scales with font-size like everything else here.
+ *
  * `size` sets the font-size the whole lockup is derived from; every dimension
  * inside is in em, so one number scales the mark. Colours come from
  * `--logo-ink` and `--logo-accent`, which default to the light-ground pair —
@@ -35,7 +39,13 @@ export function Logo({ size = 26, fluid, className }: LogoProps) {
       <span className={styles.n}>N</span>
       SP
       <span className={styles.mark}>
-        <span className={cx(styles.arc, styles.arcWord)} />
+        <svg
+          aria-hidden="true"
+          viewBox="80 -160 640 200"
+          className={cx(styles.arc, styles.arcWord)}
+        >
+          <path d="M122.5,0 A392.53,392.53 0 0 1 667.5,0" />
+        </svg>
         II
       </span>
       RE
@@ -58,7 +68,13 @@ export function LogoMark({ size = 30, className }: LogoProps) {
     >
       <span className={styles.mark}>
         <span className={styles.n}>N</span>
-        <span className={cx(styles.arc, styles.arcMark)} />
+        <svg
+          aria-hidden="true"
+          viewBox="80 -160 625 200"
+          className={cx(styles.arc, styles.arcMark)}
+        >
+          <path d="M122.5,0 A374.21,374.21 0 0 1 652.5,0" />
+        </svg>
       </span>
     </span>
   );

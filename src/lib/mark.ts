@@ -18,11 +18,14 @@
 const INK = "#141310";
 const ACCENT = "#bf5700";
 
-/* The mark's true ink bounds: x 80..695 (615 wide), y -362.5 (the arc's apex)
-   .. 734 (the right stem's overshoot below the baseline), so 1096.5 tall. */
-const BOUNDS = { x: 80, y: -362.5, w: 615, h: 1096.5 };
+/* The mark's true ink bounds: x 80..695 (615 wide), y -292.5 (the arch's
+   apex) .. 734 (the right stem's overshoot below the baseline), so 1026.5
+   tall. The arch is shallower than a half circle, so these bounds are 70
+   shorter than the semicircle's were — stale bounds do not clip anything,
+   they just centre the mark off its own middle. */
+const BOUNDS = { x: 80, y: -292.5, w: 615, h: 1026.5 };
 
-const SHAPES = `<path fill="${ACCENT}" d="M80,-55 A307.5,307.5 0 0 1 695,-55 L610,-55 A222.5,222.5 0 0 0 165,-55 Z"/>
+const SHAPES = `<path fill="${ACCENT}" d="M92.402,-170.006 A416.7,416.7 0 0 1 682.598,-170.006 L622.402,-109.994 A331.7,331.7 0 0 0 152.598,-109.994 Z"/>
     <polygon fill="${INK}" points="80,-34 165,55 165,700 80,700"/>
     <polygon fill="${INK}" points="610,0 695,0 695,734 610,645"/>
     <polygon fill="${ACCENT}" points="220,112 555,464 555,588 220,236"/>`;
@@ -32,7 +35,7 @@ interface MarkOptions {
   width: number;
   height: number;
   /** How tall to draw the mark, in px. It is tall and narrow, so height is
-   *  what sets the scale — width follows at 0.561 of it. */
+   *  what sets the scale — width follows at 0.599 of it. */
   markHeight: number;
   /** Opaque ground the mark is centred on. */
   ground: string;
