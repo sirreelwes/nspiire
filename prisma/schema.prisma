@@ -92,6 +92,21 @@ model Creator {
   /// Why they were turned down — shown to the applicant on /creator/pending.
   decisionNote String?
 
+  /// --- Access ---
+  ///
+  /// Paid access through this moment, or null for a creator who has never
+  /// paid. Audience is the other way in and is deliberately NOT stored here:
+  /// it is derived from the socials every time, by standingOf() in
+  /// lib/creators/standing.ts, because a cached answer to "are they big
+  /// enough" is a cached answer that goes stale the week someone grows.
+  ///
+  /// Reach beats this column. A creator who grows past the house line is free
+  /// from that moment whatever is in here, and nothing cancels their
+  /// subscription on their behalf.
+  ///
+  /// Nothing writes it yet — there is no checkout. See BILLING_OPEN.
+  membershipPaidUntil DateTime?
+
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -715,6 +730,23 @@ model Call {
   /// who the call REACHES; this one says how many of them the brand can
   /// actually take, which is the question a mixed roster is an answer to.
   budgetCents Int?
+
+  /// Who may raise a hand — the audience this campaign is looking for.
+  ///
+  /// Shape: CallRequirements in lib/creators/standing.ts, read through
+  /// effectiveRequirements(). `{}` is NOT "anyone": an empty map means the
+  /// house line (5,000 TikTok / 1,000 Instagram), which is what every call
+  /// written before this column asks for and what the composer pre-fills.
+  ///
+  /// Read as ANY of the platforms named, never all of them — a brand typing
+  /// two numbers is describing either kind of creator it would take, not
+  /// demanding both accounts from one person.
+  ///
+  /// This is the ONE thing on a call that decides whether a member can put
+  /// themselves in front of the brand. It deliberately does not decide what
+  /// they can SEE: a creator reads every open call either way, which is the
+  /// difference between a product that is thin and one that is shut.
+  requirements Json @default("{}")
 
   status   CallStatus @default(PENDING)
   /// After this, the call stops taking hands. Null means open until closed.

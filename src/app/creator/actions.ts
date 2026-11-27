@@ -103,7 +103,6 @@ export async function creatorApply(form: FormData): Promise<void> {
   if (typeof password !== "string" || password.length < MIN_PASSWORD) {
     redirect("/creator/apply?error=short");
   }
-
   if (await prisma.creator.findUnique({ where: { email } })) {
     redirect("/creator/apply?error=exists");
   }
@@ -129,6 +128,11 @@ export async function creatorApply(form: FormData): Promise<void> {
         create: {
           platform,
           handle,
+          // Nothing is refused over this number — it decides what Nspiire
+          // costs them (see lib/creators/standing.ts), not whether they may
+          // apply. Zero and nonsense are stored as null rather than as 0: "I
+          // didn't say" and "I have none" are different answers, and a 0
+          // would read as a real figure on every surface that prints it.
           followerCount:
             Number.isFinite(followers) && followers > 0
               ? Math.min(followers, 1_000_000_000)

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LogoMark } from "@/components/Logo";
 import { arch } from "@/components/Button";
 import { FormGate } from "@/components/FormGate";
+import { HOUSE_LINE, membershipPrice } from "@/lib/creators/standing";
 import { creatorApply } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ const MESSAGES: Record<string, string> = {
   throttled:
     "Several sign-ups have come from your connection in the last hour. Give it a little while, or email wes@vermardesign.com.",
 };
+
 
 const PLATFORMS: [string, string][] = [
   ["TIKTOK", "TikTok"],
@@ -56,6 +58,7 @@ export default async function CreatorApplyPage(
   props: PageProps<"/creator/apply">,
 ) {
   const { error } = await props.searchParams;
+  const message = typeof error === "string" ? (MESSAGES[error] ?? null) : null;
 
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-5 py-12">
@@ -75,9 +78,9 @@ export default async function CreatorApplyPage(
         think we can actually get paid work. Tell us where to find you.
       </p>
 
-      {typeof error === "string" && MESSAGES[error] && (
+      {message && (
         <p className="mt-6 rounded-lg border border-red-300 bg-red-50 px-5 py-4 text-base text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-          {MESSAGES[error]}
+          {message}
         </p>
       )}
 
@@ -125,16 +128,24 @@ export default async function CreatorApplyPage(
           </label>
         </div>
 
+        {/* Required, because this number decides what Nspiire costs them —
+            and saying so under the field is the difference between a price
+            they chose and a price that appeared. It does NOT decide whether
+            they can apply: nobody is turned away at this form for being
+            small. */}
         <label className="flex flex-col gap-2">
           <span className="text-base font-medium">Followers there</span>
           <input
             name="followerCount"
             inputMode="numeric"
             placeholder="48000"
+            required
             className={field}
           />
           <span className="text-sm text-neutral-500">
-            Roughly is fine. We check it once you&apos;re in.
+            Roughly is fine — we check it once you&apos;re in. Nspiire is free
+            with {HOUSE_LINE}; under that it&apos;s {membershipPrice()} a
+            month.
           </span>
         </label>
 
@@ -156,8 +167,12 @@ export default async function CreatorApplyPage(
         </button>
       </form>
 
+      {/* The price, said once, at the bottom, after the ask. Anyone can
+          apply; what the audience decides is the bill, not the answer. */}
       <p className="mt-8 text-sm text-neutral-500">
-        There&apos;s nothing to pay. We&apos;ll tell you if that ever changes.
+        Free with {HOUSE_LINE}. Under that, membership is{" "}
+        {membershipPrice()} a month — and we&apos;ll tell you which you are
+        before anything is ever charged.
       </p>
       <p className="mt-3 text-sm text-neutral-500">
         Already have an account?{" "}

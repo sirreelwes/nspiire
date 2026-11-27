@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { arch } from "@/components/Button";
 import { LogoMark } from "@/components/Logo";
+import { HOUSE_LINE, membershipPrice } from "@/lib/creators/standing";
 
 /**
  * What happens after "Get Nspiired" — the four steps, before the password box.
@@ -38,7 +39,7 @@ export const metadata = {
 const STEPS = [
   {
     title: "Register",
-    body: "Your name, your handle and the size of your audience. That is the whole application, it takes about a minute, and a person reads it rather than a filter.",
+    body: `Your name, your handle and the size of your audience. That is the whole application, it takes about a minute, and a person reads it rather than a filter. It is free with ${HOUSE_LINE} — under that, membership is ${membershipPrice()} a month.`,
   },
   {
     title: "Set your prices",
@@ -46,7 +47,7 @@ const STEPS = [
   },
   {
     title: "Browse campaign calls",
-    body: "Brands post what they are looking for, with the pay band on the card. You see the calls that fit what you make, and you raise your hand on the ones you want.",
+    body: `Brands post what they are looking for, with the pay band on the card. You see the calls that fit what you make, and you raise your hand on the ones you want — each campaign says the audience it needs, which is usually ${HOUSE_LINE}.`,
   },
   {
     title: "Match with a campaign",
@@ -106,9 +107,9 @@ export default function CreatorStartPage() {
           Register
         </Link>
         <p className="mt-6 text-base leading-relaxed text-neutral-500">
-          Anyone can apply. A person reads every application, and we take on
-          creators we think we can get paid work — so it is a day or two, and
-          it is sometimes a no.
+          Anyone can apply, whatever size you are. A person reads every
+          application, and we take on creators we think we can get paid work —
+          so it is a day or two, and it is sometimes a no.
         </p>
         <p className="mt-3 text-base text-neutral-500">
           Already have an account?{" "}

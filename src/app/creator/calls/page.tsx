@@ -6,6 +6,11 @@ import { prisma } from "@/lib/prisma";
 import { requireCreator } from "@/lib/auth/creator";
 import { looksRelevant } from "@/lib/calls/poster";
 import { floorLine, lowestFloor, reachesFloor } from "@/lib/calls/match";
+import {
+  effectiveRequirements,
+  meetsRequirements,
+  requirementsLine,
+} from "@/lib/creators/standing";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +30,12 @@ export const dynamic = "force-dynamic";
  * filtering, and when it hides something the page says so with the number
  * named — a feed that quietly thins out is a feed you can't trust. Hands
  * already raised are never filtered: their own yes outranks it.
+ *
+ * A call whose audience requirement this creator does not meet is NOT
+ * filtered. It sorts below the ones they can answer and the card says what it
+ * is asking for, because the whole promise of membership is that you see the
+ * demand — hiding the campaigns you are growing toward would make the product
+ * smaller the smaller you are.
  */
 const BATCH = 4;
 
@@ -83,8 +94,27 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
   // see looksRelevant(). Anything a creator has already answered comes out of
   // the feed entirely and sits in its own section above it.
   const fresh = inRange
-    .map((c) => ({ call: c, forYou: looksRelevant(c, creator.niche) }))
-    .sort((a, b) => Number(b.forYou) - Number(a.forYou));
+    .map((c) => {
+      const requirements = effectiveRequirements(c.requirements);
+      return {
+        call: c,
+        forYou: looksRelevant(c, creator.niche),
+        // Null when they can answer it. A string when they can't, which is
+        // what the card prints.
+        needs: meetsRequirements(requirements, creator.audience)
+          ? null
+          : requirementsLine(requirements),
+      };
+    })
+    // Answerable first, THEN relevance. A call they can act on today outranks
+    // a better-matched one they cannot, and both beat nothing.
+    .sort(
+      (a, b) =>
+        Number(a.needs != null) - Number(b.needs != null) ||
+        Number(b.forYou) - Number(a.forYou),
+    );
+
+  const outOfReach = fresh.filter((f) => f.needs != null).length;
 
   const requested = Number(typeof show === "string" ? show : BATCH);
   const limit = Math.min(
@@ -172,13 +202,14 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
           )
         ) : (
           <ul className={`${mine.length > 0 ? "mt-4" : ""} flex flex-col gap-8`}>
-            {shown.map(({ call, forYou }) => (
+            {shown.map(({ call, forYou, needs }) => (
               <CallCard
                 key={call.id}
                 call={call}
                 href={`/creator/calls/${call.id}`}
                 chosenCount={call._count.applications}
                 forYou={forYou}
+                needs={needs}
               />
             ))}
           </ul>
@@ -196,6 +227,22 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
               {remaining} more open.
             </span>
           </div>
+        )}
+
+        {/* The audience note, next to the money one. Counted rather than
+            hidden: these calls are in the feed above, marked, and this says
+            what the mark means in one place. */}
+        {shown.length > 0 && outOfReach > 0 && (
+          <p className="mt-8 text-base leading-snug text-neutral-500">
+            {outOfReach} of these{" "}
+            {outOfReach === 1 ? "asks for an audience" : "ask for audiences"}{" "}
+            bigger than what&apos;s on your account. You can still read them —
+            and if your numbers are out of date, they&apos;re on{" "}
+            <Link href="/creator" className="underline underline-offset-4">
+              your account
+            </Link>
+            .
+          </p>
         )}
 
         {/* Said plainly, with the number, because the alternative is a creator

@@ -5,6 +5,13 @@ import { Poster } from "@/components/CallPoster";
 import { ConsoleSubmit } from "@/components/Console";
 import { FIELD_AREA } from "@/components/console-ui";
 import { posterSeed } from "@/lib/calls/poster";
+import { payParts } from "@/lib/calls/match";
+import { MAX_LOOKBOOK_URL } from "@/lib/calls/lookbook";
+import { toCents } from "@/lib/deals/terms";
+import {
+  HOUSE_LINE,
+  effectiveRequirements,
+} from "@/lib/creators/standing";
 import { publishCall, updateCall } from "./actions";
 
 /**
@@ -52,11 +59,14 @@ export type ExistingCall = {
   looking: string;
   format: string | null;
   deliverables: string | null;
+  lookbookUrl: string | null;
   payMinCents: number | null;
   payMaxCents: number | null;
   budgetCents: number | null;
   postingWindow: string | null;
   spots: number | null;
+  /** Call.requirements, as stored. Read through effectiveRequirements(). */
+  requirements: unknown;
   /** Live calls get a word about what editing the band does to who sees it. */
   status: string;
 };
@@ -89,8 +99,26 @@ export function CallComposer({
   const [format, setFormat] = useState<string>(
     existing?.format ?? (music ? "Sound placement" : "Dedicated video"),
   );
+  // The band is state purely so the poster can redraw as it is typed. The
+  // preview's one job is "this is what a creator sees", and pay is now the
+  // loudest thing on it — a brand should watch their own number land there.
+  const [payMin, setPayMin] = useState(money(existing?.payMinCents ?? null));
+  const [payMax, setPayMax] = useState(money(existing?.payMaxCents ?? null));
+
+  // What the call asks of a creator before they can put themselves forward.
+  // A new call starts on the house line and an existing one on its own
+  // numbers — effectiveRequirements() returns the house line for a call that
+  // never set any, which is exactly what those calls are asking for.
+  const asked = effectiveRequirements(existing?.requirements).minFollowers;
 
   const headline = title.trim();
+  // Read through the same formatter the live card uses, so the preview cannot
+  // drift from it: both ends blank simply means no pay on the poster.
+  const pay = payParts({
+    payMinCents: toCents(payMin),
+    payMaxCents: toCents(payMax),
+    payRange: null,
+  });
   const editing = existing != null;
 
   return (
@@ -106,6 +134,7 @@ export function CallComposer({
           company={companyName}
           vibe={vibe.trim() || headline || null}
           format={format}
+          pay={pay}
         />
         <div className="px-6 py-6 sm:px-8">
           <p
@@ -226,7 +255,8 @@ export function CallComposer({
                 name="payMin"
                 inputMode="decimal"
                 maxLength={12}
-                defaultValue={money(existing?.payMinCents ?? null)}
+                value={payMin}
+                onChange={(e) => setPayMin(e.target.value)}
                 placeholder="$400"
                 aria-label="Lowest you'd pay for one post"
                 className={field}
@@ -238,7 +268,8 @@ export function CallComposer({
                 name="payMax"
                 inputMode="decimal"
                 maxLength={12}
-                defaultValue={money(existing?.payMaxCents ?? null)}
+                value={payMax}
+                onChange={(e) => setPayMax(e.target.value)}
                 placeholder="$800"
                 aria-label="Most you'd pay for one post"
                 className={field}
@@ -255,6 +286,47 @@ export function CallComposer({
                   and narrowing it takes it off some feeds.
                 </>
               )}
+            </span>
+          </fieldset>
+
+          {/* Who may answer, as opposed to who sees it. Every member reads
+              every call; these two numbers decide who can raise a hand, and
+              they are pre-filled with Nspiire's own line so a brand that
+              never touches this field still gets a vetted audience. Lower
+              them to open the call up, raise them to narrow it.
+
+              Read as EITHER/OR, never both: a creator with 40,000 on TikTok
+              and no Instagram clears a call asking for both numbers. Saying
+              so in the hint matters — a brand reading it as "and" would set
+              these far too low. */}
+          <fieldset className="flex flex-col gap-2 sm:col-span-2">
+            <legend className={label}>Who can answer it</legend>
+            <div className="mt-2 grid grid-cols-2 gap-3">
+              <input
+                name="minTikTok"
+                inputMode="numeric"
+                maxLength={12}
+                defaultValue={asked.TIKTOK ?? ""}
+                placeholder="5000"
+                aria-label="Minimum TikTok followers"
+                className={field}
+              />
+              <input
+                name="minInstagram"
+                inputMode="numeric"
+                maxLength={12}
+                defaultValue={asked.INSTAGRAM ?? ""}
+                placeholder="1000"
+                aria-label="Minimum Instagram followers"
+                className={field}
+              />
+            </div>
+            <span className="text-sm text-[var(--ink-soft)]">
+              Followers on TikTok, then Instagram. A creator needs{" "}
+              <em>either</em> — someone with the TikTok audience and no
+              Instagram still qualifies. Everyone sees the call either way;
+              this is who can put themselves in front of you. Left blank it
+              falls back to Nspiire&apos;s own line, {HOUSE_LINE}.
             </span>
           </fieldset>
 
@@ -301,6 +373,34 @@ export function CallComposer({
             placeholder="One 45-second video, one story set, product in frame."
             className={`${field} leading-snug`}
           />
+        </label>
+
+        {/* The pictures. For anything with a product in it this is the brief —
+            a creator cannot shoot your winter edit from a sentence about
+            winter. A link rather than an upload: the edit is already live on
+            your own site, and the page it sits on is better than anything
+            that could be dragged in here. */}
+        <label className="flex flex-col gap-2">
+          <span className={label}>Where they can see it</span>
+          <input
+            name="lookbookUrl"
+            /* Deliberately not type="url". That makes the browser refuse
+               anything without a scheme — including this field's own
+               placeholder — and a brand pasting "peppermayo.com/winter" gets
+               "Please enter a URL" for an address that is perfectly fine.
+               normalizeLookbookUrl() adds the https and is the real check. */
+            type="text"
+            inputMode="url"
+            maxLength={MAX_LOOKBOOK_URL}
+            defaultValue={existing?.lookbookUrl ?? ""}
+            placeholder="peppermayo.com/collections/winter"
+            className={field}
+          />
+          <span className="text-sm text-[var(--ink-soft)]">
+            The collection page, a lookbook, a Drive folder — wherever the
+            photos of the actual pieces live. Creators see this before they put
+            a hand up, and it is what their work gets reviewed against.
+          </span>
         </label>
 
         {/* Only on a first draft. The window is set when the call goes out,

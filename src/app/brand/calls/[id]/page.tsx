@@ -7,7 +7,12 @@ import { prisma } from "@/lib/prisma";
 import { requireBrandAccount } from "@/lib/auth/brand";
 import { formatCount, formatRate, parseMetrics } from "@/lib/creators/metrics";
 import { callMeta, closesIn, posterSeed, spotsLine } from "@/lib/calls/poster";
-import { payLine } from "@/lib/calls/match";
+import { payLine, payParts } from "@/lib/calls/match";
+import { lookbookHost, normalizeLookbookUrl } from "@/lib/calls/lookbook";
+import {
+  effectiveRequirements,
+  requirementsLine,
+} from "@/lib/creators/standing";
 import { formatMoney } from "@/lib/deals/terms";
 import {
   type CastMember,
@@ -81,6 +86,14 @@ export default async function BrandCallPage(
   const spots = spotsLine(call.spots, chosen.length);
   const closes = closesIn(call.closesAt);
   const meta = callMeta(call);
+  // Never trusted straight out of the column — see the creator page.
+  const lookbook = normalizeLookbookUrl(call.lookbookUrl);
+
+  // What this call asks of a creator before they can raise a hand. Shown
+  // because a brand that set it in the composer should be able to read it
+  // back without opening the editor — and because it is the answer to "why
+  // is nobody answering this".
+  const wants = requirementsLine(effectiveRequirements(call.requirements));
 
   /* --- the arithmetic ------------------------------------------------- */
 
@@ -145,6 +158,7 @@ export default async function BrandCallPage(
           company={call.brandAccount.companyName}
           vibe={call.vibe}
           format={call.format}
+          pay={payParts(call)}
           tall
         />
         <div className="px-6 py-7 sm:px-8">
@@ -159,6 +173,20 @@ export default async function BrandCallPage(
               {call.deliverables}
             </p>
           )}
+          {lookbook && (
+            <p className="mt-3 text-base leading-snug text-[var(--ink-soft)]">
+              Creators see the pieces at{" "}
+              <a
+                href={lookbook}
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-4"
+              >
+                {lookbookHost(lookbook) ?? "your lookbook"}
+              </a>
+              .
+            </p>
+          )}
           {(meta || spots || closes) && (
             <p className="mt-5 text-base text-[var(--ink-soft)]">
               {[meta, spots, call.status === "OPEN" ? closes : null]
@@ -166,6 +194,10 @@ export default async function BrandCallPage(
                 .join("  ·  ")}
             </p>
           )}
+          <p className="mt-2 text-base text-[var(--ink-soft)]">
+            Open to creators with {wants}. Everyone sees it; these are the ones
+            who can answer.
+          </p>
           <p className="mt-6">
             <Link
               href={`/brand/calls/${call.id}/edit`}

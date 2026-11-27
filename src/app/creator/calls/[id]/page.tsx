@@ -7,7 +7,19 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { prisma } from "@/lib/prisma";
 import { requireCreator } from "@/lib/auth/creator";
 import { closesIn, isClosed, posterSeed, spotsLine } from "@/lib/calls/poster";
-import { floorFor, floorLine, payLine, reachesFloor } from "@/lib/calls/match";
+import {
+  floorFor,
+  floorLine,
+  payParts,
+  reachesFloor,
+} from "@/lib/calls/match";
+import { lookbookHost, normalizeLookbookUrl } from "@/lib/calls/lookbook";
+import {
+  effectiveRequirements,
+  platformLabel,
+  requirementsLine,
+  shortfalls,
+} from "@/lib/creators/standing";
 import { raiseHand, withdrawHand } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +60,12 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
   const spots = spotsLine(call.spots, call._count.applications);
   const closes = closesIn(call.closesAt);
 
-  const pays = payLine(call);
+  // Re-read on the way out, not just on the way in. The column predates this
+  // check, an operator can edit a row by hand, and the cost of being wrong is
+  // a script URL in an href a creator clicks — so the stored string is never
+  // trusted simply because it is stored.
+  const lookbook = normalizeLookbookUrl(call.lookbookUrl);
+
   // A call under this creator's floor is kept out of their FEED, not out of
   // their reach: they may have the link from anywhere, and refusing to show
   // them a job they might want would be this app overruling the person whose
@@ -57,13 +74,26 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
   const underFloor = !reachesFloor(call, creator.guardrails);
   const floor = underFloor ? floorFor(creator.guardrails, call.format) : null;
 
+  // The audience this campaign asked for, and where this creator falls short
+  // of it. Empty means they can raise a hand. This is the one thing on the
+  // page that can take the form away — being short does NOT take the call
+  // away, for the same reason the floor doesn't: they are allowed to read
+  // what they can't have yet and go and grow into it.
+  const requirements = effectiveRequirements(call.requirements);
+  const short = shortfalls(requirements, creator.audience);
+
+  // No "It pays" row: the figure is on the poster above, set large. Saying it
+  // again in a grey definition list is how it got easy to miss in the first
+  // place.
   const facts: [string, string][] = [
     ...(call.format ? ([["Format", call.format]] as [string, string][]) : []),
-    ...(pays ? ([["It pays", pays]] as [string, string][]) : []),
     ...(call.postingWindow
       ? ([["When", call.postingWindow]] as [string, string][])
       : []),
     ...(spots ? ([["Spots", spots]] as [string, string][]) : []),
+    // What it takes to answer, said in the facts and not only in the refusal.
+    // A creator who clears it should still see what the brand asked for.
+    ["Needs", requirementsLine(requirements)],
   ];
 
   return (
@@ -83,6 +113,7 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
           company={call.brandAccount.companyName}
           vibe={call.vibe}
           format={call.format}
+          pay={payParts(call)}
           tall
         />
       </div>
@@ -104,6 +135,27 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
       {call.deliverables && (
         <p className="mt-5 text-lg leading-snug text-neutral-500">
           {call.deliverables}
+        </p>
+      )}
+
+      {/* The pictures, for anything with a product in it. Set at the size of
+          the brief rather than tucked into the facts list, because for a
+          clothing call this IS the brief — and it is what the work gets
+          reviewed against, so a creator should open it before deciding. The
+          host is named: a creator should see where a link goes before they
+          follow it out of the app. */}
+      {lookbook && (
+        <p className="mt-5 text-lg leading-snug text-neutral-500">
+          See the pieces at{" "}
+          <a
+            href={lookbook}
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-4"
+          >
+            {lookbookHost(lookbook) ?? "the brand's lookbook"}
+          </a>
+          .
         </p>
       )}
 
@@ -190,6 +242,41 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
                 Take it back down
               </button>
             </form>
+          </div>
+        ) : short.length > 0 ? (
+          /* Short of what the brand asked for. No button, and no pretending
+             the button would have worked — what it wants and what they have,
+             in that order, and nothing about being declined. They are a
+             member in good standing who is not this campaign's creator yet. */
+          <div className="rounded-2xl border border-neutral-200 px-6 py-6 dark:border-neutral-800">
+            <p className="font-display text-2xl font-medium">
+              Not this one yet.
+            </p>
+            <p className="mt-2 text-lg leading-snug text-neutral-500">
+              {call.brandAccount.companyName} is asking for{" "}
+              {requirementsLine(requirements)}.
+            </p>
+            <ul className="mt-4 flex flex-col gap-1">
+              {short.map((s) => (
+                <li key={s.platform} className="text-base text-neutral-500">
+                  {platformLabel(s.platform)}:{" "}
+                  {s.have == null
+                    ? "no account on file"
+                    : `${s.have.toLocaleString("en-US")} followers`}{" "}
+                  of {s.need.toLocaleString("en-US")}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 text-base leading-snug text-neutral-500">
+              Nothing here is closed to you — you read every open call, and the
+              numbers on your account are what move this. If one of these is
+              out of date, update it and come back.
+            </p>
+            <div className="mt-5">
+              <Link href="/creator/calls" className={arch("secondary", "md")}>
+                See what else is open
+              </Link>
+            </div>
           </div>
         ) : (
           <form action={raiseHand}>

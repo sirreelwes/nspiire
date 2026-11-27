@@ -34,6 +34,13 @@ import { CallCard } from "@/components/CallPoster";
 import { looksRelevant } from "@/lib/calls/poster";
 import { floorLine, lowestFloor, reachesFloor } from "@/lib/calls/match";
 import { parseGuardrails } from "@/lib/deals/guardrails";
+import {
+  BILLING_OPEN,
+  HOUSE_LINE,
+  bestAccount,
+  membershipPrice,
+  platformLabel,
+} from "@/lib/creators/standing";
 import { KILL_FEE_BPS, describeFee } from "@/lib/money/funding";
 import { stripeConfigured } from "@/lib/money/stripe";
 import { CreatorSetupForm } from "./setup-form";
@@ -215,6 +222,10 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
       floorCents: guards.floorRatesCents[format] ?? (cents as number),
     }));
   const lowFloor = lowestFloor(creator.guardrails);
+
+  // The strongest account they have, for the membership line. Named rather
+  // than inlined because the JSX below reads it twice.
+  const membershipBest = bestAccount(creator.audience);
 
   // Two of them on this page, closest-to-them first. The rest are one tap
   // away: a feed belongs on the feed, not stacked under a dashboard.
@@ -681,6 +692,55 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                   </details>
                 </>
               )}
+            </div>
+          </Section>
+
+          {/* What Nspiire costs them, which for most creators here is
+              nothing. It is a section rather than a banner on purpose: a
+              price that shouts at a creator who has already cleared the line
+              is a price they start wondering about. */}
+          <Section title="Your membership">
+            <div className="rounded-xl border border-neutral-200 px-5 py-5 dark:border-neutral-800">
+              <p className="text-base leading-snug text-neutral-600 dark:text-neutral-300">
+                {creator.standing === "FREE_BY_REACH" ? (
+                  <>
+                    Free, and nothing to set up — Nspiire is free with{" "}
+                    {HOUSE_LINE}
+                    {membershipBest?.followerCount != null && (
+                      <>
+                        , and you have{" "}
+                        {membershipBest.followerCount.toLocaleString("en-US")}{" "}
+                        on {platformLabel(membershipBest.platform)}
+                      </>
+                    )}
+                    .
+                  </>
+                ) : creator.standing === "PAID" ? (
+                  <>
+                    Paid up. Membership is {membershipPrice()} a month while
+                    your accounts are under {HOUSE_LINE} — clear that line and
+                    it goes back to free.
+                  </>
+                ) : BILLING_OPEN ? (
+                  <>
+                    Your accounts are under {HOUSE_LINE}, so membership is{" "}
+                    {membershipPrice()} a month.
+                  </>
+                ) : (
+                  <>
+                    Your accounts are under {HOUSE_LINE}, so membership will be{" "}
+                    {membershipPrice()} a month — but we haven&apos;t opened
+                    subscriptions yet, so there is nothing to pay and nothing
+                    is missing.
+                  </>
+                )}
+              </p>
+              <Link
+                href="/creator/membership"
+                className="mt-3 inline-block text-sm text-neutral-500 underline underline-offset-4"
+              >
+                What membership covers
+              </Link>
             </div>
           </Section>
 

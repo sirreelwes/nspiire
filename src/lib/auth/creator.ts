@@ -7,6 +7,8 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { audienceOf } from "@/lib/creators/metrics";
+import { hasAccess, standingOf, type Standing } from "@/lib/creators/standing";
 
 /**
  * Creator sign-in — a creator's own account, entirely separate from the
@@ -131,14 +133,61 @@ export async function currentCreatorId(): Promise<string | null> {
  * allowed to see.
  */
 export async function requireCreator() {
+  const creator = await activeCreator();
+  // The second gate, and the same argument as the first: a creator who owes a
+  // subscription must not be able to reach a surface by remembering its URL,
+  // and twenty call sites cannot each be relied on to check. While there is
+  // nowhere to pay, standingOf() returns GRACE and this never fires — see
+  // BILLING_OPEN.
+  if (!hasAccess(creator.standing)) redirect("/creator/membership");
+  return creator;
+}
+
+/**
+ * The signed-in, approved creator WITHOUT the access check — for
+ * /creator/membership alone, the way requireCreatorAnyMembership() exists for
+ * /creator/pending.
+ *
+ * Nothing else may use it. The paywall is the one page a creator who owes
+ * money is allowed to see, so it cannot go through the function that sends
+ * people to the paywall; everything else does.
+ */
+export async function requireCreatorForPaywall() {
+  return activeCreator();
+}
+
+/**
+ * Session, row, membership, and where they stand — in one query.
+ *
+ * The socials come along because standing is DERIVED from them every time
+ * rather than stored (see Creator.membershipPaidUntil). That is one extra
+ * join on every creator page, bought deliberately: the alternative is a
+ * cached "big enough" flag that is wrong for the week after somebody grows.
+ */
+async function activeCreator() {
   const id = await currentCreatorId();
   if (!id) redirect("/creator/login");
-  const creator = await prisma.creator.findUnique({ where: { id } });
+  const creator = await prisma.creator.findUnique({
+    where: { id },
+    include: {
+      socials: {
+        select: {
+          platform: true,
+          handle: true,
+          followerCount: true,
+          metrics: true,
+        },
+      },
+    },
+  });
   // The row can vanish (deleted between requests) — a valid signature over a
   // creator that no longer exists is not a session.
   if (!creator) redirect("/creator/login");
   if (creator.membership !== "ACTIVE") redirect("/creator/pending");
-  return creator;
+
+  const audience = audienceOf(creator.socials);
+  const standing: Standing = standingOf(creator, audience);
+  return { ...creator, audience, standing };
 }
 
 /**

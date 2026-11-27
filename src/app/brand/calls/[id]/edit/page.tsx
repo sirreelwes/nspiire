@@ -94,6 +94,8 @@ export default async function EditCallPage(
           looking: call.looking,
           format: call.format,
           deliverables: call.deliverables,
+          lookbookUrl: call.lookbookUrl,
+          requirements: call.requirements,
           payMinCents: call.payMinCents,
           payMaxCents: call.payMaxCents,
           budgetCents: call.budgetCents,

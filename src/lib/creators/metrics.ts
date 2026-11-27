@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { asPlatform, type Audience } from "@/lib/creators/standing";
 
 /**
  * Audience metrics for one social account — the JSON on SocialAccount.metrics.
@@ -121,4 +122,35 @@ export function formatCount(n: number | null): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n < 10_000_000 ? 1 : 0)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(n < 10_000 ? 1 : 0)}K`;
   return String(Math.round(n));
+}
+
+/**
+ * Social rows as the audience line reads them.
+ *
+ * One place for the `followerCount ?? metrics.followerCount` fallback that
+ * half a dozen display surfaces already do by hand. Onboarding writes the
+ * column and leaves the JSON empty; a TikTok sync fills the JSON. Either is a
+ * real number, and a creator must not be told they are under a line because
+ * their figure happens to live in the other field.
+ *
+ * Rows on a platform this app no longer knows are dropped rather than guessed
+ * at — see asPlatform(). An unrecognised platform cannot be compared against
+ * a line that is keyed by platform.
+ */
+export function audienceOf(
+  socials: {
+    platform: string;
+    followerCount?: number | null;
+    metrics?: unknown;
+  }[],
+): Audience[] {
+  const out: Audience[] = [];
+  for (const s of socials) {
+    const platform = asPlatform(s.platform);
+    if (!platform) continue;
+    const fromJson =
+      s.metrics === undefined ? null : parseMetrics(s.metrics).followerCount;
+    out.push({ platform, followerCount: s.followerCount ?? fromJson });
+  }
+  return out;
 }

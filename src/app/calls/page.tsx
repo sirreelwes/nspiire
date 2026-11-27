@@ -6,6 +6,12 @@ import { requireOperator } from "@/lib/auth/operator";
 import { hasDatabase, prisma } from "@/lib/prisma";
 import { NotConnected } from "@/app/deals/ui";
 import { callMeta, closesIn, posterSeed, spotsLine } from "@/lib/calls/poster";
+import { payParts } from "@/lib/calls/match";
+import {
+  effectiveRequirements,
+  requirementsLine,
+} from "@/lib/creators/standing";
+import { lookbookHost, normalizeLookbookUrl } from "@/lib/calls/lookbook";
 import { declinePendingCall, publishPendingCall } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -161,6 +167,8 @@ function Card({
     payMaxCents: number | null;
     postingWindow: string | null;
     deliverables: string | null;
+    lookbookUrl: string | null;
+    requirements: unknown;
     spots: number | null;
     closesAt: Date | null;
     brandAccount: {
@@ -173,6 +181,11 @@ function Card({
 }) {
   const meta = callMeta(call);
   const spots = spotsLine(call.spots, 0);
+  const lookbook = normalizeLookbookUrl(call.lookbookUrl);
+  // Who this call can actually reach, on the one screen where a human decides
+  // whether it goes out to everybody. A call nobody on the roster can answer
+  // is worth seeing before it is published, not after.
+  const wants = requirementsLine(effectiveRequirements(call.requirements));
 
   return (
     <div className="overflow-hidden rounded-[1.75rem] border border-neutral-200 dark:border-neutral-800">
@@ -181,6 +194,7 @@ function Card({
         company={call.brandAccount.companyName}
         vibe={call.vibe}
         format={call.format}
+        pay={payParts(call)}
       />
       <div className="px-6 py-6">
         <h3 className="font-display text-2xl font-medium tracking-tight">
@@ -206,6 +220,24 @@ function Card({
             </a>
           </p>
         )}
+        {/* Worth opening before approving a call: a lookbook is the quickest
+            read on whether a brand is a real shop with real stock. */}
+        {lookbook && (
+          <p className="mt-2 text-base text-neutral-500">
+            Lookbook:{" "}
+            <a
+              href={lookbook}
+              target="_blank"
+              className="underline underline-offset-4"
+              rel="noreferrer"
+            >
+              {lookbookHost(lookbook) ?? lookbook}
+            </a>
+          </p>
+        )}
+        <p className="mt-2 text-base text-neutral-500">
+          Answerable by creators with {wants}
+        </p>
         {(meta || spots) && (
           <p className="mt-4 text-base text-neutral-500">
             {[meta, spots].filter(Boolean).join("  ·  ")}

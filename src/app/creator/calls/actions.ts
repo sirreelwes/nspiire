@@ -4,6 +4,10 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireCreator } from "@/lib/auth/creator";
+import {
+  effectiveRequirements,
+  meetsRequirements,
+} from "@/lib/creators/standing";
 
 /**
  * A creator answering a call.
@@ -14,6 +18,11 @@ import { requireCreator } from "@/lib/auth/creator";
  * one brand their profile and their note, for that one call. It does not put
  * them on the roster, it does not hand over an email address, and it says
  * nothing to any other brand.
+ *
+ * It is also the line between seeing and doing. Every member reads every open
+ * call — being under a campaign's audience requirement hides nothing — but
+ * this function is where the requirement bites, because this is the moment a
+ * creator appears in front of a company.
  */
 
 function text(form: FormData, key: string): string {
@@ -36,9 +45,23 @@ export async function raiseHand(form: FormData): Promise<void> {
       status: "OPEN",
       OR: [{ closesAt: null }, { closesAt: { gt: new Date() } }],
     },
-    select: { id: true },
+    select: { id: true, requirements: true },
   });
   if (!call) redirect("/creator/calls?error=closed");
+
+  // The audience the brand asked for, checked here and not only on the page
+  // that drew the button. The page hides the form when a creator falls short,
+  // but a form posts straight to this function and a brand can raise its
+  // requirement between the render and the tap. Sending them back to the call
+  // is enough: that page now explains what it wants and what they have.
+  if (
+    !meetsRequirements(
+      effectiveRequirements(call.requirements),
+      creator.audience,
+    )
+  ) {
+    redirect(`/creator/calls/${call.id}`);
+  }
 
   const existing = await prisma.callApplication.findUnique({
     where: { callId_creatorId: { callId: call.id, creatorId: creator.id } },

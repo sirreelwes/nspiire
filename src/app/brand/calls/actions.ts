@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireBrandAccount } from "@/lib/auth/brand";
 import { normalizeBand } from "@/lib/calls/match";
+import { normalizeLookbookUrl } from "@/lib/calls/lookbook";
+import { asFollowerMinimum } from "@/lib/creators/standing";
 import { toCents } from "@/lib/deals/terms";
 
 /**
@@ -39,6 +41,28 @@ function text(form: FormData, key: string): string {
  * the zero key gets a big number rather than one that stops being an integer.
  */
 const MAX_BUDGET_CENTS = 1_000_000_000;
+
+/**
+ * Who may raise a hand on this call — Call.requirements.
+ *
+ * Two boxes, both optional. An empty map is stored rather than a guess, and
+ * effectiveRequirements() reads an empty map as Nspiire's house line, so a
+ * brand who ignores this field gets the vetted audience and a brand who
+ * clears it deliberately gets the same. The one way to open a call wider is
+ * to type a smaller number, which is the honest control: there is no way to
+ * accidentally publish a call to accounts nobody has looked at.
+ *
+ * The numbers are read as EITHER/OR by shortfalls(), not both — see
+ * CallRequirements.
+ */
+function requirementsFrom(form: FormData): { minFollowers: Record<string, number> } {
+  const minFollowers: Record<string, number> = {};
+  const tiktok = asFollowerMinimum(text(form, "minTikTok"));
+  const instagram = asFollowerMinimum(text(form, "minInstagram"));
+  if (tiktok != null) minFollowers.TIKTOK = tiktok;
+  if (instagram != null) minFollowers.INSTAGRAM = instagram;
+  return { minFollowers };
+}
 
 /** A typed figure, or null. Zero and nonsense both mean "they didn't say". */
 function positive(cents: number | null, cap: number): number | null {
@@ -89,6 +113,11 @@ export async function publishCall(form: FormData): Promise<void> {
       looking,
       format: text(form, "format").slice(0, 80) || null,
       deliverables: text(form, "deliverables").slice(0, 600) || null,
+      // Parsed, not sliced. This one ends up in an href, and a truncated URL
+      // is a working link to the wrong page — so a string that doesn't come
+      // back clean is stored as no link at all.
+      lookbookUrl: normalizeLookbookUrl(text(form, "lookbookUrl")),
+      requirements: requirementsFrom(form),
       // payRange is not written any more: the band says it, in numbers the
       // feed can act on. The column stays for the calls written before it.
       payMinCents: band?.minCents ?? null,
@@ -167,6 +196,8 @@ export async function updateCall(form: FormData): Promise<void> {
       looking,
       format: text(form, "format").slice(0, 80) || null,
       deliverables: text(form, "deliverables").slice(0, 600) || null,
+      lookbookUrl: normalizeLookbookUrl(text(form, "lookbookUrl")),
+      requirements: requirementsFrom(form),
       payMinCents: band?.minCents ?? null,
       payMaxCents: band?.maxCents ?? null,
       budgetCents: positive(toCents(text(form, "budget")), MAX_BUDGET_CENTS),
