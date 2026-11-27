@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireBrandAccount } from "@/lib/auth/brand";
+import { normalizeBand } from "@/lib/calls/match";
+import { toCents } from "@/lib/deals/terms";
 
 /**
  * A brand putting out a call, and choosing from the hands that go up.
@@ -31,6 +33,19 @@ function text(form: FormData, key: string): string {
   return typeof v === "string" ? v.trim() : "";
 }
 
+/**
+ * $10,000,000 a campaign. Same reasoning as MAX_POST_CENTS in lib/calls/match:
+ * not a view about what a campaign is worth, a bound so a brand who leans on
+ * the zero key gets a big number rather than one that stops being an integer.
+ */
+const MAX_BUDGET_CENTS = 1_000_000_000;
+
+/** A typed figure, or null. Zero and nonsense both mean "they didn't say". */
+function positive(cents: number | null, cap: number): number | null {
+  if (cents == null || !Number.isFinite(cents) || cents <= 0) return null;
+  return Math.min(Math.round(cents), cap);
+}
+
 export async function publishCall(form: FormData): Promise<void> {
   const account = await requireBrandAccount();
 
@@ -52,6 +67,20 @@ export async function publishCall(form: FormData): Promise<void> {
   const spotsRaw = Number(text(form, "spots").replace(/[^0-9]/g, ""));
   const days = OPEN_FOR[text(form, "openFor")] ?? OPEN_FOR.month;
 
+  // What the brand will pay for one post. Both boxes blank is a real answer
+  // — the call goes to every creator and the price gets discussed — so this
+  // is never a reason to reject the form. toCents() is the same reader the
+  // deal terms editor uses, so "$400", "400" and "400.00" all land the same.
+  const band = normalizeBand(
+    toCents(text(form, "payMin")),
+    toCents(text(form, "payMax")),
+  );
+
+  // The whole campaign, where the band is one post. Nobody but this account
+  // ever reads it, so it is not validated against the band: a brand is
+  // allowed to set a budget that buys two posts or two hundred.
+  const budgetCents = positive(toCents(text(form, "budget")), MAX_BUDGET_CENTS);
+
   const call = await prisma.call.create({
     data: {
       brandAccountId: account.id,
@@ -60,7 +89,11 @@ export async function publishCall(form: FormData): Promise<void> {
       looking,
       format: text(form, "format").slice(0, 80) || null,
       deliverables: text(form, "deliverables").slice(0, 600) || null,
-      payRange: text(form, "payRange").slice(0, 100) || null,
+      // payRange is not written any more: the band says it, in numbers the
+      // feed can act on. The column stays for the calls written before it.
+      payMinCents: band?.minCents ?? null,
+      payMaxCents: band?.maxCents ?? null,
+      budgetCents,
       postingWindow: text(form, "postingWindow").slice(0, 100) || null,
       vibe: text(form, "vibe").slice(0, 80) || null,
       spots:
@@ -77,6 +110,81 @@ export async function publishCall(form: FormData): Promise<void> {
   revalidatePath("/creator/calls");
   revalidatePath("/calls");
   redirect(`/brand/calls/${call.id}?posted=1`);
+}
+
+/**
+ * Rewriting a call that is already written.
+ *
+ * A campaign is not a one-shot form. The headline lands badly, the window
+ * moves, the band was too tight and three days produced two hands — all of
+ * which are reasons to edit the call rather than close it and post a second
+ * one, which would strand the creators who already raised a hand on a dead
+ * row.
+ *
+ * What edits do NOT touch:
+ *   - closesAt. The clock started when the call went out and the people
+ *     looking at it were told when it ends; quietly restarting that on every
+ *     save would make "closes Friday" meaningless. Closing early is its own
+ *     button.
+ *   - applications. Hands already up stay up, including the ones already
+ *     chosen. A creator who raised a hand on a call whose terms then moved is
+ *     a real risk, and it is handled where it belongs — the creator sees the
+ *     current call and can withdraw — not by deleting their answer for them.
+ *   - the song, on a music account. It is picked once, at writing.
+ *
+ * The one status change: a DECLINED call that gets rewritten goes back to
+ * PENDING. Being turned down is feedback about the words, so changing the
+ * words is grounds for another read. An OPEN call stays open and the edit is
+ * live immediately, which is what a brand fixing a typo expects.
+ */
+export async function updateCall(form: FormData): Promise<void> {
+  const account = await requireBrandAccount();
+  const id = text(form, "callId");
+  if (!id) redirect("/brand/calls");
+
+  // Scoped on the session's account, exactly as the call page is: a call id
+  // in a form field must not let anyone edit somebody else's campaign.
+  const existing = await prisma.call.findFirst({
+    where: { id, brandAccountId: account.id },
+    select: { id: true, status: true },
+  });
+  if (!existing) redirect("/brand/calls");
+
+  const title = text(form, "title").slice(0, 160);
+  const looking = text(form, "looking").slice(0, 600);
+  if (!title || !looking) redirect(`/brand/calls/${id}/edit?error=missing`);
+
+  const spotsRaw = Number(text(form, "spots").replace(/[^0-9]/g, ""));
+  const band = normalizeBand(
+    toCents(text(form, "payMin")),
+    toCents(text(form, "payMax")),
+  );
+
+  await prisma.call.update({
+    where: { id: existing.id },
+    data: {
+      title,
+      looking,
+      format: text(form, "format").slice(0, 80) || null,
+      deliverables: text(form, "deliverables").slice(0, 600) || null,
+      payMinCents: band?.minCents ?? null,
+      payMaxCents: band?.maxCents ?? null,
+      budgetCents: positive(toCents(text(form, "budget")), MAX_BUDGET_CENTS),
+      postingWindow: text(form, "postingWindow").slice(0, 100) || null,
+      vibe: text(form, "vibe").slice(0, 80) || null,
+      spots:
+        Number.isFinite(spotsRaw) && spotsRaw > 0
+          ? Math.min(spotsRaw, 500)
+          : null,
+      status: existing.status === "DECLINED" ? "PENDING" : existing.status,
+    },
+  });
+
+  revalidatePath("/brand/calls");
+  revalidatePath(`/brand/calls/${id}`);
+  revalidatePath("/creator/calls");
+  revalidatePath("/calls");
+  redirect(`/brand/calls/${id}?saved=1`);
 }
 
 /** The brand is done taking hands. Does not touch anyone already chosen. */
@@ -96,11 +204,24 @@ export async function closeCall(form: FormData): Promise<void> {
 }
 
 /**
- * "Yes, this one."
+ * "Yes, this one, at this much."
  *
  * The creator already raised their hand, so this is the second half of a
  * mutual yes and the point at which Iris can act. Scoped through the call's
  * owner: an application id alone proves nothing about who may decide it.
+ *
+ * The figure is the brand's own, typed into the box on the pick — inside the
+ * band they published themselves — and it is OPTIONAL. A brand saying yes and
+ * settling the fee afterwards is how most of these go, and demanding a number
+ * to get past the button would put an invented one on a real deal. It is not
+ * derived from the creator's rate card: the brand never sees that side of the
+ * table, and quoting it here would be Nspiire negotiating against the person
+ * it works for. See CallApplication.offerCents.
+ *
+ * Nothing stops the total going over the campaign budget. The budget is a
+ * figure this company typed into an optional field about its own money, and
+ * refusing a pick on the strength of it would be the wrong instinct in the
+ * wrong place — the console shows the overage instead.
  */
 async function decide(form: FormData, status: "CHOSEN" | "PASSED") {
   const account = await requireBrandAccount();
@@ -108,13 +229,24 @@ async function decide(form: FormData, status: "CHOSEN" | "PASSED") {
   const callId = text(form, "callId");
   if (!applicationId) redirect("/brand/calls");
 
+  // Only on a yes. A figure attached to "not this one" would be money
+  // recorded against a creator nobody hired.
+  const offerCents =
+    status === "CHOSEN"
+      ? positive(toCents(text(form, "offer")), MAX_BUDGET_CENTS)
+      : null;
+
   await prisma.callApplication.updateMany({
     where: {
       id: applicationId,
       status: "RAISED",
       call: { brandAccountId: account.id },
     },
-    data: { status, decidedAt: new Date() },
+    data: {
+      status,
+      decidedAt: new Date(),
+      ...(status === "CHOSEN" ? { offerCents } : {}),
+    },
   });
 
   revalidatePath(`/brand/calls/${callId}`);

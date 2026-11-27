@@ -157,6 +157,8 @@ function Card({
     vibe: string | null;
     format: string | null;
     payRange: string | null;
+    payMinCents: number | null;
+    payMaxCents: number | null;
     postingWindow: string | null;
     deliverables: string | null;
     spots: number | null;

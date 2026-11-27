@@ -52,8 +52,50 @@ model Creator {
   inviteTokenExpiresAt DateTime?
   lastLoginAt          DateTime?
 
+  /// --- Getting paid ---
+  ///
+  /// The creator's own Stripe Connect Express account. Nspiire never holds
+  /// their money and never sees their bank details: Stripe onboards them,
+  /// runs the identity and bank checks, and holds the funds. What is stored
+  /// here is a reference to an account that belongs to the creator.
+  ///
+  /// It doubles as the "is this a real person" check the product always
+  /// needed. A creator who has cleared Stripe's checks has a verified
+  /// identity and a bank account in their own name.
+  stripeAccountId String?  @unique
+  /// Stripe's own answer to "can this account receive money yet", copied over
+  /// when onboarding finishes. Never inferred from stripeAccountId being set:
+  /// an account can exist for weeks with onboarding half-finished, and paying
+  /// into one that isn't ready fails at the worst possible moment.
+  payoutsEnabled  Boolean  @default(false)
+
+  /// --- Membership ---
+  ///
+  /// Whether an operator has let this creator in. Until /creator/apply existed
+  /// a Creator row could only be typed in by an operator, so the row WAS the
+  /// approval and there was nothing to store. Letting a creator put themselves
+  /// forward splits those apart: the row is now the application, and ACTIVE is
+  /// the answer to it.
+  ///
+  /// The same enum and the same four fields as BrandAccount, deliberately —
+  /// "we let them in" is one idea and it should not have two vocabularies.
+  ///
+  /// Every creator who predates this column is set ACTIVE by the migration,
+  /// not left on the PENDING default. They were onboarded by hand, which is
+  /// the approval, and a default applied retroactively would have locked the
+  /// roster out of its own accounts overnight.
+  membership   MembershipStatus @default(PENDING)
+  /// When they applied. Null for a creator an operator onboarded: nobody did.
+  appliedAt    DateTime?
+  decidedAt    DateTime?
+  decidedBy    String?
+  /// Why they were turned down — shown to the applicant on /creator/pending.
+  decisionNote String?
+
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  @@index([membership])
 }
 
 model SocialAccount {
@@ -190,7 +232,9 @@ model Deal {
   interactions  Interaction[]
   contracts     Contract[]
   deliverables  Deliverable[]
+  submissions   Submission[]
   invoices      Invoice[]
+  fundings      Funding[]
 
   // Where this deal came from, when it was born of a mutual yes on one of the
   // two-sided surfaces rather than from Scout. At most one is ever set, and a
@@ -305,6 +349,97 @@ enum InvoiceStatus {
   VOID
 }
 
+/// Money committed to one deal, from the moment the brand pays to the moment
+/// the creator is paid.
+///
+/// The product decision this table encodes: the brand's money leaves the
+/// brand BEFORE the creator makes anything, and reaches the creator only once
+/// the post is verified. The creator never works on spec; the brand never
+/// pays for a post that did not happen. Everything else here is bookkeeping
+/// for those two sentences.
+///
+/// Nspiire does not hold the money at any point. Between funding and release
+/// it sits at Stripe, and the ids below are references to objects that live
+/// there. That is deliberate and load-bearing: holding other people's funds
+/// is money transmission, and this product is not licensed for it.
+///
+/// `Invoice` above is the OTHER model — bill-after-the-post, net terms, chase
+/// overdue. It has never had a writer and still doesn't. If invoicing for
+/// vetted brands is ever added it belongs there, not here; the two have
+/// genuinely different shapes and merging them would mean one table whose
+/// status enum half applies.
+model Funding {
+  id     String @id @default(cuid())
+  dealId String
+  deal   Deal   @relation(fields: [dealId], references: [id])
+
+  /// Gross: what the brand commits, in cents. Snapshotted from the deal's
+  /// approved terms rather than read live, so editing the terms afterwards
+  /// cannot change what somebody already paid.
+  amountCents Int
+  currency    String @default("USD")
+
+  /// Nspiire's success fee, in basis points, taken off the CREATOR's side —
+  /// a commission, the way a manager's is, not a surcharge on the brand.
+  ///
+  /// Snapshotted per funding, never read live from config, so changing the
+  /// platform rate tomorrow cannot quietly restate what a creator was shown
+  /// and agreed to today.
+  feeBps Int
+
+  status FundingStatus @default(AWAITING)
+
+  /// What actually moved, once it moved. Null until then. Stored rather than
+  /// recomputed because a kill fee splits the money in a way the rate alone
+  /// cannot reproduce, and because this is the row an accountant reads.
+  releasedCents Int?
+  returnedCents Int?
+
+  /// Stripe object ids. Unique because a retry must never double-charge or
+  /// double-pay: the second attempt collides instead of creating a twin.
+  paymentIntentId String? @unique
+  transferId      String? @unique
+  refundId        String? @unique
+
+  /// True when the money moved outside Stripe and an operator recorded it —
+  /// a bank transfer, say. The product has to work before the rail is live,
+  /// and a funding nobody can record is a feature nobody can use. Flagged
+  /// rather than hidden, because "we saw this land" and "Stripe confirms this
+  /// landed" are different facts and the console should not conflate them.
+  offPlatform Boolean @default(false)
+
+  fundedAt   DateTime?
+  releasedAt DateTime?
+  returnedAt DateTime?
+  /// Why it was returned or part-released, shown to both sides.
+  note       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// A deal may have several of these over its life — a returned funding and
+  /// then a fresh one — but only one live at a time, which is enforced in
+  /// code (openFunding) rather than by a constraint a refund would fight.
+  @@index([dealId, status])
+  @@index([status, createdAt])
+}
+
+enum FundingStatus {
+  /// Created; the brand has not paid yet. The creator is not clear to work.
+  AWAITING
+  /// The money is at Stripe. This is the state the creator may make content in.
+  FUNDED
+  /// Transferred to the creator in full.
+  RELEASED
+  /// Brand rejected after their revision rounds: kill fee to the creator, the
+  /// rest back to the brand.
+  PART_RELEASED
+  /// Returned to the brand in full — the creator never posted, or the deal died.
+  RETURNED
+  /// Cancelled before any money moved.
+  VOID
+}
+
 // Anonymized closed-deal terms — the P4 moat. Written on PAID transition.
 model TermsBenchmark {
   id            String   @id @default(cuid())
@@ -340,6 +475,13 @@ model BrandAccount {
   /// Set only when an operator matches this account to a researched Brand.
   brandId String?
   brand   Brand?  @relation(fields: [brandId], references: [id])
+
+  /// The Stripe Customer this company's payment methods hang off. Nspiire
+  /// never stores a card or a bank number — Stripe does, and this is the
+  /// handle. Having one at all is also the strongest "this company is real"
+  /// signal available: as of 2026-11 every unvetted BrandAccount in the
+  /// database was bot spam, and a bot does not finish a card setup.
+  stripeCustomerId String? @unique
 
   /// What they are actually looking for. This is the point of the interest
   /// list while the roster is small: it says which creators to go and recruit,
@@ -517,16 +659,41 @@ model Call {
 
   format        String?
   deliverables  String?
-  /// Stated as the brand states it ("$400–800 a video"). Never a number this
-  /// app computes — what Iris would ASK for is the creator's business, and
-  /// printing a figure next to it would turn a call into an anchor.
+  /// The brand's own words about pay, on calls written before there was a
+  /// band. Still read as the display line for those rows — nothing backfills
+  /// it, because a number nobody typed is a number this app made up.
   payRange      String?
+  /// What the brand will pay for ONE post, in cents. Two numbers the brand
+  /// typed, not a figure this app reached: the rule against printing a
+  /// computed price next to a call stands, and the band is the brand's side of
+  /// the table, the same way floorRatesCents is the creator's.
+  ///
+  /// This is what makes a call findable. A creator sees a call when its
+  /// payMaxCents reaches the floor they set — see reachesFloor(). Both null
+  /// means the brand didn't say, and a call that doesn't say what it pays goes
+  /// to everyone: a blank band must never become a quiet way to publish into a
+  /// feed nobody is shown.
+  ///
+  /// Per POST, always. The old free-text line could say "$400–800 a video" or
+  /// "$400–800 for the campaign" and read identically to a machine, which is
+  /// why no parser reaches into it.
+  payMinCents   Int?
+  payMaxCents   Int?
   postingWindow String?
   /// How many creators they want. Drives "two of five spots left".
   spots         Int?
   /// Three or four words for the feeling. Set over the poster, so it is the
   /// one piece of copy doing aesthetic work rather than informational work.
   vibe          String?
+
+  /// What the whole campaign can spend, in cents. The brand's own ceiling,
+  /// not a price this app reached: it is what the console measures the picks
+  /// against, and a call without one simply does not show a spend line.
+  ///
+  /// Campaign-wide, where payMinCents/payMaxCents are per post. Those two say
+  /// who the call REACHES; this one says how many of them the brand can
+  /// actually take, which is the question a mixed roster is an answer to.
+  budgetCents Int?
 
   status   CallStatus @default(PENDING)
   /// After this, the call stops taking hands. Null means open until closed.
@@ -572,6 +739,20 @@ model CallApplication {
   /// with no speech attached is still an answer.
   note String?
 
+  /// What the brand committed to this creator for this call, in cents.
+  ///
+  /// Written when the brand chooses them, and the brand's OWN number — inside
+  /// the band it published itself. It is deliberately not derived from the
+  /// creator's rate card: the brand never sees that side of the table, and a
+  /// figure this app computed would be Nspiire quoting a price on the
+  /// creator's behalf before Iris has said a word.
+  ///
+  /// Null is a real answer and the reason this is not required to choose
+  /// someone. A brand saying yes to a creator and settling the fee afterwards
+  /// is how most of these actually go, and forcing a number into the box to
+  /// get past it would put a made-up figure on a real deal.
+  offerCents Int?
+
   status    ApplicationStatus @default(RAISED)
   decidedAt DateTime?
 
@@ -595,4 +776,72 @@ enum ApplicationStatus {
   PASSED
   /// The creator changed their mind before a decision.
   WITHDRAWN
+}
+
+/// A cut of content the creator made for a deal, put in front of the brand.
+///
+/// Anchored to the Deal rather than to Deliverable: nothing in this app has
+/// ever created a Deliverable row, and what a deal owes is free text in
+/// `terms.deliverables` ("three videos, one on the grid") like every other
+/// demand field here. A deliverable taxonomy would have to be invented before
+/// there is data to know its shape.
+///
+/// Rows are APPEND-ONLY once reviewed. A brand accepts one specific cut, and
+/// editing the url afterwards would carry that acceptance to a video nobody
+/// approved — the same failure `termsApprovedFingerprint` exists to stop on
+/// the money. A revision is a new row at version + 1, so what was asked for
+/// and what changed stays readable after the fact.
+///
+/// Known limit: one lineage per deal. A deal owing three separate videos
+/// submits them as one cut (a folder link, or several links in the note)
+/// rather than as three tracks of versions. Splitting them needs the
+/// taxonomy above, so it waits on the same data.
+model Submission {
+  id        String @id @default(cuid())
+  dealId    String
+  deal      Deal   @relation(fields: [dealId], references: [id])
+  /// 1, 2, 3… A revision is a new row, never an edit.
+  version   Int
+
+  /// Where the brand can watch it: an unlisted upload, a Drive file, a review
+  /// tool — a link the creator already has. Not an upload into Nspiire, which
+  /// is storage and a player before it is a loop.
+  url       String
+  /// What the creator wants to say about this cut. Optional: a link with
+  /// nothing attached is still a submission.
+  note      String?
+
+  status     SubmissionStatus @default(PENDING)
+  /// The brand's words when it asks for changes, shown to the creator
+  /// verbatim — "make the first three seconds tighter" is the whole value of
+  /// this surface, and summarising it would lose the instruction.
+  reviewNote String?
+  reviewedAt DateTime?
+  /// The BrandAccount id that decided, or `operator:<id>`. An id, not a name.
+  reviewedBy String?
+
+  /// Where it went live. Recorded against the cut that was ACCEPTED, so what
+  /// is public is bound to what was approved rather than to the deal at
+  /// large. Null until the creator posts it.
+  postedUrl String?
+  postedAt  DateTime?
+
+  /// What lib/content/verify.ts found when it looked the post up on the
+  /// platform, shaped as PostVerification. A READING, not a property: the
+  /// counts in it move by the hour and the outcome can change when a post is
+  /// taken down, so it is stored with the time it was taken and every surface
+  /// shows that time. Null means nobody has checked.
+  verification Json?
+  verifiedAt   DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@unique([dealId, version])
+  @@index([dealId, status])
+}
+
+enum SubmissionStatus {
+  PENDING
+  ACCEPTED
+  CHANGES_REQUESTED
 }

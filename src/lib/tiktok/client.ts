@@ -44,7 +44,9 @@ const USER_FIELDS = [
   "video_count",
 ] as const;
 
-const VIDEO_FIELDS = [
+/** The set that has been in production since Aug 2026. Anything richer falls
+ *  back to this, so a verification feature can never break metrics sync. */
+const BASELINE_VIDEO_FIELDS = [
   "id",
   "create_time",
   "title",
@@ -52,6 +54,23 @@ const VIDEO_FIELDS = [
   "like_count",
   "comment_count",
   "share_count",
+] as const;
+
+/**
+ * Adds what post verification needs: the caption, to read the brand's
+ * requirements out of, and the canonical share URL.
+ *
+ * Both are documented fields of the Video Object under the `video.list` scope
+ * this app already asks for (developers.tiktok.com/docs/en/
+ * tiktok-api-v2-video-object, re-read Nov 2026), so no account has to consent
+ * again. What the docs do NOT say is whether an unrecognised field fails the
+ * whole request or is quietly dropped — so this set is tried first and
+ * BASELINE is the fallback. See fetchRecentPosts().
+ */
+const VIDEO_FIELDS = [
+  ...BASELINE_VIDEO_FIELDS,
+  "video_description",
+  "share_url",
 ] as const;
 
 export interface TikTokConfig {
@@ -212,40 +231,126 @@ export async function fetchUser(accessToken: string): Promise<TikTokUser> {
  * Recent public posts. TikTok caps a page at 20, so `limit` above that pages
  * through using the cursor it hands back.
  */
+/**
+ * One post, as much of it as came back.
+ *
+ * Extends PostStats so deriveMetrics() keeps taking these untouched — the
+ * averages only ever needed the four counts, and the engagement rates are
+ * defined over them. `caption` and `shareUrl` are optional because the
+ * fallback field set returns neither, and `captionAvailable` says which
+ * happened: a verifier that could not read the caption has to report that
+ * rather than report a missing hashtag.
+ */
+export interface TikTokPost extends PostStats {
+  id: string;
+  /** TikTok sends create_time in SECONDS while the pagination cursor is in
+   *  milliseconds. Converted here so nothing downstream has to remember. */
+  postedAt: Date | null;
+  title?: string;
+  caption?: string;
+  shareUrl?: string;
+  captionAvailable: boolean;
+}
+
+/** `fields` is a query parameter on this endpoint; the body carries only
+ *  cursor and max_count, which caps at 20. */
+async function videoPage(
+  accessToken: string,
+  fields: readonly string[],
+  maxCount: number,
+  cursor?: number,
+): Promise<{
+  videos: Record<string, unknown>[];
+  cursor?: number;
+  hasMore: boolean;
+}> {
+  const res = await fetch(`${VIDEO_LIST_URL}?fields=${fields.join(",")}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      max_count: Math.min(20, maxCount),
+      ...(cursor ? { cursor } : {}),
+    }),
+    cache: "no-store",
+  });
+  const json = await readOrThrow(res, "video/list");
+  const data = (json.data ?? {}) as Record<string, unknown>;
+  const next = Number(data.cursor);
+  return {
+    videos: Array.isArray(data.videos)
+      ? (data.videos as Record<string, unknown>[])
+      : [],
+    cursor: Number.isFinite(next) ? next : undefined,
+    hasMore: Boolean(data.has_more),
+  };
+}
+
+/** The two documented error codes for "that field isn't available to you". */
+function isFieldProblem(e: unknown): boolean {
+  const code = (e as TikTokError | undefined)?.code;
+  return code === "invalid_params" || code === "scope_permission_missed";
+}
+
+function toPost(v: Record<string, unknown>, captionAvailable: boolean): TikTokPost {
+  const seconds = Number(v.create_time);
+  return {
+    id: String(v.id ?? ""),
+    postedAt:
+      Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000) : null,
+    title: typeof v.title === "string" ? v.title : undefined,
+    caption: typeof v.video_description === "string" ? v.video_description : undefined,
+    shareUrl: typeof v.share_url === "string" ? v.share_url : undefined,
+    captionAvailable,
+    viewCount: Number(v.view_count ?? 0),
+    likeCount: Number(v.like_count ?? 0),
+    commentCount: Number(v.comment_count ?? 0),
+    shareCount: Number(v.share_count ?? 0),
+  };
+}
+
+/**
+ * Recent posts, newest first, with their identity kept.
+ *
+ * This used to throw away id, create_time and title and return only the four
+ * counts, which is all the engagement average needs — and meant the app could
+ * not name a single post. Verification is entirely a question about one post,
+ * so the id is the point of this function now, and the averages are a
+ * by-product.
+ *
+ * Returns ONLY public posts: that is the endpoint's documented behaviour, and
+ * it is what makes "it isn't in the list any more" a meaningful signal rather
+ * than a gap.
+ */
 export async function fetchRecentPosts(
   accessToken: string,
   limit = 20,
-): Promise<PostStats[]> {
-  const out: PostStats[] = [];
+): Promise<TikTokPost[]> {
+  const out: TikTokPost[] = [];
+  let fields: readonly string[] = VIDEO_FIELDS;
+  let captionAvailable = true;
   let cursor: number | undefined;
 
   while (out.length < limit) {
-    const res = await fetch(`${VIDEO_LIST_URL}?fields=${VIDEO_FIELDS.join(",")}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        max_count: Math.min(20, limit - out.length),
-        ...(cursor ? { cursor } : {}),
-      }),
-      cache: "no-store",
-    });
-    const json = await readOrThrow(res, "video/list");
-    const data = (json.data ?? {}) as Record<string, unknown>;
-    const videos = Array.isArray(data.videos) ? data.videos : [];
-    for (const v of videos as Record<string, unknown>[]) {
-      out.push({
-        viewCount: Number(v.view_count ?? 0),
-        likeCount: Number(v.like_count ?? 0),
-        commentCount: Number(v.comment_count ?? 0),
-        shareCount: Number(v.share_count ?? 0),
-      });
+    const want = limit - out.length;
+    let page: Awaited<ReturnType<typeof videoPage>>;
+    try {
+      page = await videoPage(accessToken, fields, want, cursor);
+    } catch (e) {
+      // Retried once, and only before anything has come back: a page that
+      // fails after the first one succeeded is not a field problem, whatever
+      // code it carries.
+      if (!isFieldProblem(e) || !captionAvailable || out.length > 0) throw e;
+      fields = BASELINE_VIDEO_FIELDS;
+      captionAvailable = false;
+      page = await videoPage(accessToken, fields, want, cursor);
     }
-    if (!data.has_more || videos.length === 0) break;
-    cursor = Number(data.cursor);
-    if (!Number.isFinite(cursor)) break;
+    for (const v of page.videos) out.push(toPost(v, captionAvailable));
+    if (!page.hasMore || page.videos.length === 0) break;
+    cursor = page.cursor;
+    if (cursor == null) break;
   }
   return out.slice(0, limit);
 }

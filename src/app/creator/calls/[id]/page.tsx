@@ -7,6 +7,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { prisma } from "@/lib/prisma";
 import { requireCreator } from "@/lib/auth/creator";
 import { closesIn, isClosed, posterSeed, spotsLine } from "@/lib/calls/poster";
+import { floorFor, floorLine, payLine, reachesFloor } from "@/lib/calls/match";
 import { raiseHand, withdrawHand } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -47,9 +48,18 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
   const spots = spotsLine(call.spots, call._count.applications);
   const closes = closesIn(call.closesAt);
 
+  const pays = payLine(call);
+  // A call under this creator's floor is kept out of their FEED, not out of
+  // their reach: they may have the link from anywhere, and refusing to show
+  // them a job they might want would be this app overruling the person whose
+  // rate it is. So the page says what it pays, says it is under their number,
+  // and leaves the hand to them.
+  const underFloor = !reachesFloor(call, creator.guardrails);
+  const floor = underFloor ? floorFor(creator.guardrails, call.format) : null;
+
   const facts: [string, string][] = [
     ...(call.format ? ([["Format", call.format]] as [string, string][]) : []),
-    ...(call.payRange ? ([["It pays", call.payRange]] as [string, string][]) : []),
+    ...(pays ? ([["It pays", pays]] as [string, string][]) : []),
     ...(call.postingWindow
       ? ([["When", call.postingWindow]] as [string, string][])
       : []),
@@ -123,6 +133,14 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
             </div>
           ))}
         </dl>
+      )}
+
+      {floor != null && !closed && mine == null && (
+        <p className="mt-8 rounded-xl border border-neutral-200 px-5 py-4 text-base leading-snug text-neutral-500 dark:border-neutral-800">
+          This one pays under {floorLine(floor)}, which is the rate you told me
+          you won&apos;t go under — so it isn&apos;t in your feed. Nothing stops
+          you putting your hand up for it if you want it.
+        </p>
       )}
 
       {/* The decision. One of four states, and only one is a form. */}

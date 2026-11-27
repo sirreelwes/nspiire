@@ -27,7 +27,7 @@ export interface SyncResult {
  * expired or close to it. A refresh can return a NEW refresh token, so the
  * stored one is always replaced with whatever comes back.
  */
-async function freshAccessToken(accountId: string): Promise<string> {
+export async function freshAccessToken(accountId: string): Promise<string> {
   const cfg = tiktokConfig();
   if (!cfg) throw new TikTokError("TikTok is not configured on this environment");
 

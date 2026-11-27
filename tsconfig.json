@@ -11,6 +11,13 @@
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
+    // The *.test.ts files import their subject as "./funding.ts", with the
+    // extension, because that is what `node --test` needs to resolve it — the
+    // tests run straight through Node's type stripping, with no build step
+    // between the code that moves money and the code that checks it. Safe here
+    // only because noEmit is on: nothing is written out with a .ts import left
+    // in it.
+    "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
     "incremental": true,
     "plugins": [

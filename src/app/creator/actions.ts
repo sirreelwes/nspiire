@@ -1,10 +1,12 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { parseTerms, termsFingerprint } from "@/lib/deals/terms";
+import { parseTerms, termsFingerprint, toCents } from "@/lib/deals/terms";
+import { parseGuardrails } from "@/lib/deals/guardrails";
+import { accountLink, createConnectedAccount, readAccount } from "@/lib/money/stripe";
 import { runPitch } from "@/lib/agents/pitch";
 import { formatCount, formatRate, parseMetrics } from "@/lib/creators/metrics";
 import { requireCreator } from "@/lib/auth/creator";
@@ -14,6 +16,8 @@ import {
   issueCreatorSession,
   verifyPassword,
 } from "@/lib/auth/creator";
+import { checkSignupGate, recordSignup } from "@/lib/signup/gate";
+import type { Platform } from "@prisma/client";
 
 /**
  * Creator sign-in, activation and sign-out.
@@ -40,6 +44,107 @@ async function setSession(creatorId: string) {
     path: "/",
     maxAge,
   });
+}
+
+const PLATFORMS = [
+  "TIKTOK",
+  "INSTAGRAM",
+  "YOUTUBE",
+  "X",
+  "TWITCH",
+  "SNAPCHAT",
+  "FACEBOOK",
+  "OTHER",
+] as const;
+
+/**
+ * A creator applying for themselves — the front door that used to not exist.
+ *
+ * Before this, the only way onto the roster was an operator typing a creator
+ * in and mailing them a token by hand. That is a fine way to bring on the
+ * first ten and a wall in front of the eleventh, and the marketing page now
+ * tells a stranger to register, so the register has to be real.
+ *
+ * It does NOT let anyone in. The account is created PENDING and lands on
+ * /creator/pending; an operator rules on it at /creators, exactly as they do
+ * on a brand at /brands. The gate on this product is membership, not
+ * registration — same sentence as the brand side, and now the same mechanism.
+ *
+ * What it asks for is the minimum an operator needs to make that judgement:
+ * who they are, where to reach them, and the account to go and look at. It
+ * deliberately does not ask what they make or what they charge. Those are the
+ * first-run setup, which is the creator's second step and only worth their
+ * time once they are in — and asking for a rate here would also fill
+ * creator.niche, which is half of what makes the setup form appear at all.
+ */
+export async function creatorApply(form: FormData): Promise<void> {
+  // First, before anything a person could fumble: a bot must not reach a
+  // uniqueness query, and a real creator who mistypes their password must not
+  // spend one of their three attempts on it. Same order as brandApply().
+  const gate = await checkSignupGate(form);
+  if (gate !== "ok") redirect(`/creator/apply?error=${gate}`);
+
+  const name = text(form, "name").slice(0, 200);
+  const email = text(form, "email").toLowerCase();
+  const handle = text(form, "handle").replace(/^@+/, "").slice(0, 100);
+  const rawPlatform = text(form, "platform").toUpperCase();
+  const platform = (
+    PLATFORMS.includes(rawPlatform as (typeof PLATFORMS)[number])
+      ? rawPlatform
+      : "TIKTOK"
+  ) as Platform;
+  const followers = Number(text(form, "followerCount").replace(/[^0-9]/g, ""));
+  const password = form.get("password");
+
+  if (!name || !handle) redirect("/creator/apply?error=missing");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    redirect("/creator/apply?error=email");
+  }
+  if (typeof password !== "string" || password.length < MIN_PASSWORD) {
+    redirect("/creator/apply?error=short");
+  }
+
+  if (await prisma.creator.findUnique({ where: { email } })) {
+    redirect("/creator/apply?error=exists");
+  }
+  // The handle is unique per platform, so a second application for the same
+  // account is caught here rather than by a 500 out of the insert. It is also
+  // the honest answer: that account is already on Nspiire, whoever holds it.
+  if (
+    await prisma.socialAccount.findUnique({
+      where: { platform_handle: { platform, handle } },
+    })
+  ) {
+    redirect("/creator/apply?error=handle");
+  }
+
+  const creator = await prisma.creator.create({
+    data: {
+      name,
+      email,
+      passwordHash: hashPassword(password),
+      // PENDING by default — applying is not joining.
+      appliedAt: new Date(),
+      socials: {
+        create: {
+          platform,
+          handle,
+          followerCount:
+            Number.isFinite(followers) && followers > 0
+              ? Math.min(followers, 1_000_000_000)
+              : null,
+        },
+      },
+    },
+  });
+
+  // Counted toward the hour, so the ceiling caps sign-ups and not only the
+  // attempts that were already refused.
+  await recordSignup();
+
+  await setSession(creator.id);
+  revalidatePath("/creators");
+  redirect("/creator/pending");
 }
 
 export async function creatorSignIn(form: FormData): Promise<void> {
@@ -465,4 +570,170 @@ export async function setRosterListing(form: FormData): Promise<void> {
   revalidatePath("/brand/roster");
   revalidatePath("/dashboard");
   redirect("/creator");
+}
+
+/**
+ * Changing what you'll take.
+ *
+ * The floor was a box on the welcome form and then nowhere — typed once,
+ * before the creator had seen a single brand, and permanent. That was survivable
+ * while the floor only bound the Negotiator. It stopped being survivable when
+ * the calls feed started using it: the floor now decides which brands a
+ * creator is ever shown, so a creator who cannot change it is stuck behind a
+ * number they guessed in their first minute here.
+ *
+ * Formats are the ones already on the card. Adding and removing formats is a
+ * bigger surface and a different decision; this is the rate and the walk-away,
+ * which is the pair that moves.
+ */
+export async function updateRates(form: FormData): Promise<void> {
+  const creator = await requireCreator();
+
+  const card = (creator.rateCard ?? {}) as Record<string, unknown>;
+  const g = parseGuardrails(creator.guardrails);
+
+  const rateCard: Record<string, number> = {};
+  const floorRatesCents: Record<string, number> = {};
+
+  for (const format of Object.keys(card)) {
+    const current = typeof card[format] === "number" ? (card[format] as number) : 0;
+    const rate = toCents(text(form, `rate:${format}`)) ?? current;
+    // Same clamp as the welcome form, and for the same reason: a floor above
+    // the asking rate would make every deal fail the creator's own guardrail.
+    // Unlike the welcome form this keeps what they had rather than halving the
+    // rate, because somebody editing a floor has already thought about it.
+    const asked = toCents(text(form, `floor:${format}`));
+    const kept = g.floorRatesCents[format];
+    const floor =
+      asked != null && asked > 0 && asked <= rate
+        ? asked
+        : typeof kept === "number" && kept > 0 && kept <= rate
+          ? kept
+          : rate;
+
+    if (rate > 0) {
+      rateCard[format] = rate;
+      floorRatesCents[format] = floor;
+    }
+  }
+
+  // Nothing parseable means nothing is written. A creator who clears every box
+  // has not asked to work for free.
+  if (Object.keys(rateCard).length === 0) redirect("/creator?error=rate");
+
+  await prisma.creator.update({
+    where: { id: creator.id },
+    data: {
+      rateCard,
+      guardrails: { ...g, floorRatesCents, offeredFormats: Object.keys(rateCard) },
+    },
+  });
+
+  // The floor is what the calls feed matches on, so both call surfaces have to
+  // be re-read after this — otherwise the creator changes their number and the
+  // feed keeps showing them yesterday's set.
+  revalidatePath("/creator");
+  revalidatePath("/creator/calls");
+  revalidatePath("/dashboard");
+  redirect("/creator?rates=1");
+}
+
+/**
+ * This deployment's own origin, for the URLs Stripe sends people back to.
+ *
+ * Read off the request rather than an env var so it is right in dev, in a
+ * preview deployment and in production without three different settings. The
+ * forwarded headers are what a proxy in front of Next sets.
+ */
+async function currentOrigin(): Promise<string> {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
+/**
+ * Set up getting paid.
+ *
+ * Sends the creator to Stripe, which collects their identity and bank details
+ * and holds them. Nspiire stores a reference to an account that belongs to the
+ * creator and never sees a bank number — that is not a convenience, it is why
+ * this product can pay people without being a licensed money transmitter.
+ *
+ * The account is created with an idempotency key of the creator's own id, so
+ * if the write below fails and they press the button again, Stripe hands back
+ * the same account rather than opening a second one in their name.
+ */
+export async function startPayoutSetup(): Promise<void> {
+  const creator = await requireCreator();
+
+  let accountId = creator.stripeAccountId;
+  if (!accountId) {
+    try {
+      accountId = await createConnectedAccount({
+        creatorId: creator.id,
+        email: creator.email,
+      });
+    } catch (e) {
+      redirect(
+        `/creator?error=${encodeURIComponent(
+          e instanceof Error ? e.message : "Couldn't start payout setup.",
+        )}`,
+      );
+    }
+    await prisma.creator.update({
+      where: { id: creator.id },
+      data: { stripeAccountId: accountId },
+    });
+  }
+
+  const origin = await currentOrigin();
+  let url: string;
+  try {
+    url = await accountLink({
+      accountId,
+      // Stripe uses refresh_url when its own link has expired, so it has to
+      // come back here rather than to a dead end.
+      refreshUrl: `${origin}/creator`,
+      returnUrl: `${origin}/creator?payout=back`,
+    });
+  } catch (e) {
+    redirect(
+      `/creator?error=${encodeURIComponent(
+        e instanceof Error ? e.message : "Couldn't open payout setup.",
+      )}`,
+    );
+  }
+  redirect(url);
+}
+
+/**
+ * Ask Stripe whether this account can receive money yet.
+ *
+ * Never inferred from the account existing: Express onboarding can sit
+ * half-finished for weeks, and finding that out at release time means a
+ * creator watching their payout fail on the day they were expecting it.
+ */
+export async function refreshPayoutStatus(): Promise<void> {
+  const creator = await requireCreator();
+  if (!creator.stripeAccountId) redirect("/creator");
+
+  let ready = false;
+  try {
+    ready = (await readAccount(creator.stripeAccountId)).payoutsEnabled;
+  } catch (e) {
+    redirect(
+      `/creator?error=${encodeURIComponent(
+        e instanceof Error ? e.message : "Couldn't check with Stripe.",
+      )}`,
+    );
+  }
+
+  await prisma.creator.update({
+    where: { id: creator.id },
+    data: { payoutsEnabled: ready },
+  });
+  revalidatePath("/creator");
+  revalidatePath("/creator/work");
+  redirect(`/creator?payout=${ready ? "ready" : "waiting"}`);
 }

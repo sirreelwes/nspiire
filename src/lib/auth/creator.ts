@@ -117,6 +117,18 @@ export async function currentCreatorId(): Promise<string | null> {
  * Everything under /creator must go through this and scope on the id it
  * returns. Taking a creator id from a route param or a form field instead is
  * how one creator ends up reading another's deals.
+ *
+ * It also enforces membership, which is why there is no requireActiveCreator()
+ * beside it. A creator can now sign themselves up, so a valid session no
+ * longer means a vetted creator, and the twenty-odd call sites under /creator
+ * would each have had to remember to check — one forgotten import and an
+ * unapproved account is reading the shortlist. Making the single function
+ * everything already calls do both means a new page cannot forget.
+ *
+ * The redirect goes to /creator/pending, not /creator, because /creator calls
+ * this too and would loop. /creator/pending deliberately does NOT: it reads
+ * the session itself, since it is the one page an unapproved creator is
+ * allowed to see.
  */
 export async function requireCreator() {
   const id = await currentCreatorId();
@@ -124,6 +136,23 @@ export async function requireCreator() {
   const creator = await prisma.creator.findUnique({ where: { id } });
   // The row can vanish (deleted between requests) — a valid signature over a
   // creator that no longer exists is not a session.
+  if (!creator) redirect("/creator/login");
+  if (creator.membership !== "ACTIVE") redirect("/creator/pending");
+  return creator;
+}
+
+/**
+ * The signed-in creator whatever their membership, for /creator/pending alone.
+ *
+ * Nothing else should use this. It exists so the waiting page can greet
+ * someone by name and tell them why they were turned down; any page that
+ * shows a deal, a brand or another creator's anything goes through
+ * requireCreator().
+ */
+export async function requireCreatorAnyMembership() {
+  const id = await currentCreatorId();
+  if (!id) redirect("/creator/login");
+  const creator = await prisma.creator.findUnique({ where: { id } });
   if (!creator) redirect("/creator/login");
   return creator;
 }

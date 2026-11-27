@@ -300,7 +300,9 @@ export async function checkSignupGate(form: FormData): Promise<GateVerdict> {
     return "blocked";
   }
 
-  const named = ["companyName", "contactName"].some((key) => {
+  // "name" is the creator form's version of the same field: a person's name,
+  // and the same tell when it is a tracking URL instead.
+  const named = ["companyName", "contactName", "name"].some((key) => {
     const v = form.get(key);
     return typeof v === "string" && readsAsLink(v);
   });

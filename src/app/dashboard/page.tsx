@@ -6,10 +6,20 @@ import { ConsoleNav } from "@/components/ConsoleNav";
 import { prisma, hasDatabase } from "@/lib/prisma";
 import { DEAL_FLOW, type DealState } from "@/lib/deals/stateMachine";
 import { ASIDE, PIPELINE, STATE_LABELS } from "@/lib/deals/labels";
+import { formatMoney, parseTerms, termsApprovalIsCurrent } from "@/lib/deals/terms";
+import { readVerification, verdictLine } from "@/lib/content/verify";
+import { payLine } from "@/lib/calls/match";
 import { ErrorBanner } from "@/app/deals/ui";
-import { convertHand, convertInterest } from "./actions";
+import {
+  convertHand,
+  convertInterest,
+  recheckPostedSubmission,
+} from "./actions";
 
 export const dynamic = "force-dynamic";
+/** recheckPostedSubmission() calls TikTok from a server action — paged
+ *  requests plus a possible token refresh. */
+export const maxDuration = 60;
 
 /** The four approval gates from ApprovalPolicySchema. The last two are
  *  hard rules — no creator setting turns them off. */
@@ -58,7 +68,7 @@ const ONBOARD_BUTTON = arch("primary", "md");
 async function load() {
   if (!hasDatabase) return { ready: false as const };
   try {
-    const [grouped, creatorCount, recent, creators, hands, interests] =
+    const [grouped, creatorCount, recent, creators, hands, interests, posted, unfunded] =
       await Promise.all([
         prisma.deal.groupBy({ by: ["state"], _count: { _all: true } }),
         prisma.creator.count(),
@@ -85,6 +95,8 @@ async function load() {
                 id: true,
                 title: true,
                 payRange: true,
+                payMinCents: true,
+                payMaxCents: true,
                 brandAccount: { select: { companyName: true } },
               },
             },
@@ -98,6 +110,56 @@ async function load() {
             brief: { select: { artistName: true } },
           },
         }),
+        // Content the brand approved and the creator has put live, on a deal
+        // nobody has invoiced. The end of the content loop and the start of
+        // the money one: the work is public, so there is something to bill
+        // for. Oldest first, like the queue above — the longest-posted is the
+        // longest unpaid.
+        prisma.submission.findMany({
+          where: {
+            status: "ACCEPTED",
+            postedUrl: { not: null },
+            deal: {
+              state: { notIn: ["INVOICED", "PAID", "RENEWAL_WATCH", "LOST"] },
+            },
+          },
+          include: {
+            deal: {
+              select: {
+                id: true,
+                state: true,
+                terms: true,
+                creator: { select: { id: true, name: true } },
+                brand: { select: { name: true } },
+              },
+            },
+          },
+          orderBy: { postedAt: "asc" },
+        }),
+        // Deals the creator has agreed to where no money has been committed.
+        // The start of the money loop, and the one step nothing else prompts:
+        // until a funding is opened the brand is never asked to pay, so the
+        // creator sits approved and unable to begin. Oldest first.
+        //
+        // The approval is checked in code rather than here because it is a
+        // fingerprint comparison, not a column — see termsApprovalIsCurrent.
+        prisma.deal.findMany({
+          where: {
+            termsApprovedAt: { not: null },
+            state: { notIn: ["PAID", "RENEWAL_WATCH", "LOST"] },
+            fundings: { none: { status: { in: ["AWAITING", "FUNDED"] } } },
+          },
+          select: {
+            id: true,
+            terms: true,
+            termsApprovedAt: true,
+            termsApprovedFingerprint: true,
+            creator: { select: { id: true, name: true } },
+            brand: { select: { name: true } },
+          },
+          orderBy: { termsApprovedAt: "asc" },
+          take: 25,
+        }),
       ]);
     const counts: Counts = {};
     for (const g of grouped) counts[g.state as DealState] = g._count._all;
@@ -105,16 +167,19 @@ async function load() {
     // Oldest first: the one that has been owed longest is the most overdue,
     // which is the opposite of how every other list on this page is sorted.
     const waiting: Waiting[] = [
-      ...hands.map((h) => ({
-        kind: "hand" as const,
-        id: h.id,
-        creatorId: h.creator.id,
-        creatorName: h.creator.name,
-        company: h.call.brandAccount.companyName,
-        what: `chose them for “${h.call.title}”`,
-        aside: h.call.payRange ? `advertised ${h.call.payRange}` : null,
-        decidedAt: h.decidedAt,
-      })),
+      ...hands.map((h) => {
+        const pays = payLine(h.call);
+        return {
+          kind: "hand" as const,
+          id: h.id,
+          creatorId: h.creator.id,
+          creatorName: h.creator.name,
+          company: h.call.brandAccount.companyName,
+          what: `chose them for “${h.call.title}”`,
+          aside: pays ? `advertised ${pays}` : null,
+          decidedAt: h.decidedAt,
+        };
+      }),
       ...interests.map((i) => ({
         kind: "interest" as const,
         id: i.id,
@@ -140,6 +205,12 @@ async function load() {
       recent,
       creators,
       waiting,
+      posted,
+      // Only the ones whose approval still matches the terms on the deal. A
+      // stale approval is a different problem with a different fix, and
+      // putting it in a "ask the brand to pay" queue would invite somebody to
+      // charge for terms the creator did not agree to.
+      unfunded: unfunded.filter((d) => termsApprovalIsCurrent(d)),
     };
   } catch {
     // Schema not migrated yet, or the database is unreachable. Say so rather
@@ -235,6 +306,140 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
                 </form>
               </li>
             ))}
+          </ul>
+        </section>
+      )}
+
+      {/* The money loop's first step. A deal sits here until somebody asks
+          the brand for the money, and nothing else in the product surfaces
+          that — the creator just waits. No button: opening a funding snapshots
+          an amount and a fee rate, which belongs on the deal's own page next
+          to the terms it is snapshotting. */}
+      {data.ready && data.unfunded.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-base font-medium uppercase tracking-wide text-neutral-400">
+            Agreed, nobody asked for the money
+          </h2>
+          <p className="mt-2 text-base leading-snug text-neutral-500">
+            The creator approved these terms. Until the brand is asked to fund
+            it, the creator can&apos;t start — open the deal and ask.
+          </p>
+          <ul className="mt-4 divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+            {data.unfunded.map((d) => {
+              const t = parseTerms(d.terms);
+              return (
+                <li
+                  key={d.id}
+                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-4"
+                >
+                  <div className="min-w-0">
+                    <p className="text-base font-medium">
+                      {d.creator.name}{" "}
+                      <span className="font-normal text-neutral-500">
+                        · {d.brand.name}
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-sm text-neutral-500">
+                      {formatMoney(t.amountCents, t.currency)}
+                      {t.format ? ` · ${t.format}` : ""}
+                      {d.termsApprovedAt
+                        ? ` · agreed ${d.termsApprovedAt.toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                          })}`
+                        : ""}
+                    </p>
+                  </div>
+                  <Link
+                    href={`/deals/${d.id}`}
+                    className="text-sm underline underline-offset-4"
+                  >
+                    Open the deal
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {/* The content loop's last step. There is no button here on purpose:
+          every deal state change goes through transition() so it lands in the
+          DealTransition log, and that happens on the deal's own page. This is
+          the signal that it is owed, not a shortcut past the state machine. */}
+      {data.ready && data.posted.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-base font-medium uppercase tracking-wide text-neutral-400">
+            Posted, not invoiced
+          </h2>
+          <p className="mt-2 text-base leading-snug text-neutral-500">
+            The brand approved the cut and the creator has put it live. What is
+            owed now is the money — open the deal and move it on.
+          </p>
+          <ul className="mt-4 divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+            {data.posted.map((s) => {
+              const terms = parseTerms(s.deal.terms);
+              return (
+                <li
+                  key={s.id}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-4"
+                >
+                  <div className="min-w-0">
+                    <p className="text-base leading-snug">
+                      <Link
+                        href={`/creators/${s.deal.creator.id}`}
+                        className="font-medium underline underline-offset-4"
+                      >
+                        {s.deal.creator.name}
+                      </Link>
+                      <span className="text-neutral-500">
+                        {" — "}
+                        {s.deal.brand.name}
+                        {terms.amountCents
+                          ? ` · ${formatMoney(terms.amountCents, terms.currency)}`
+                          : ""}
+                      </span>
+                    </p>
+                    <p className="mt-1 text-sm text-neutral-500">
+                      v{s.version} ·{" "}
+                      <a
+                        href={s.postedUrl ?? "#"}
+                        className="underline underline-offset-4"
+                        target="_blank"
+                        rel="noreferrer noopener"
+                      >
+                        the post
+                      </a>
+                      {" · "}
+                      {STATE_LABELS[s.deal.state as DealState] ?? s.deal.state}
+                    </p>
+                    {/* Whether the post is real is the thing to know before
+                        invoicing for it, so it sits on the row rather than
+                        behind the deal. */}
+                    <p className="mt-1 text-sm text-neutral-500">
+                      {verdictLine(readVerification(s.verification))}
+                      {s.verifiedAt
+                        ? ` · checked ${s.verifiedAt.toLocaleDateString()}`
+                        : ""}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-3">
+                    <form action={recheckPostedSubmission}>
+                      <input type="hidden" name="submissionId" value={s.id} />
+                      <button type="submit" className={arch("secondary", "md")}>
+                        Check again
+                      </button>
+                    </form>
+                    <Link
+                      href={`/deals/${s.deal.id}`}
+                      className={arch("primary", "md")}
+                    >
+                      Open the deal
+                    </Link>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

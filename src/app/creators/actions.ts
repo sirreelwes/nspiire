@@ -307,6 +307,12 @@ export async function inviteNewCreator(form: FormData) {
       email,
       inviteToken: token,
       inviteTokenExpiresAt: expiresAt,
+      // An operator typing a creator in IS the vetting, so they are in from
+      // the first row — never left on the PENDING default, which would mail
+      // someone an invite and then park them on the waiting page.
+      membership: "ACTIVE",
+      decidedAt: new Date(),
+      decidedBy: "operator",
       // Left empty on purpose — the creator fills these in themselves.
       guardrails: {},
       rateCard: {},
@@ -316,4 +322,55 @@ export async function inviteNewCreator(form: FormData) {
   revalidatePath("/creators");
   revalidatePath("/dashboard");
   redirect(`/creators/${creator.id}?invite=${encodeURIComponent(token)}`);
+}
+
+/* ------------------------------------------------- applications from the web */
+
+/**
+ * Ruling on a creator who applied through /creator/apply.
+ *
+ * The mirror of decide() in app/brands/actions.ts, and deliberately the same
+ * shape: same enum, same four columns, same "a decline carries a reason the
+ * applicant sees". Two surfaces for the same idea is how they drift.
+ *
+ * Approving does NOT send anything — this app has no mail transport, which is
+ * the same reason a creator invite is a token an operator copies out by hand.
+ * The applicant set their own password at sign-up, so approval is enough for
+ * them to get in; what is missing is the nudge telling them to try.
+ */
+async function decideCreator(
+  form: FormData,
+  membership: "ACTIVE" | "DECLINED" | "CANCELLED",
+) {
+  await requireOperator();
+  const id = text(form, "creatorId");
+  const note = text(form, "note").slice(0, 500);
+  if (!id) redirect("/creators");
+
+  await prisma.creator.update({
+    where: { id },
+    data: {
+      membership,
+      decidedAt: new Date(),
+      decidedBy: "operator",
+      decisionNote: note || null,
+    },
+  });
+
+  revalidatePath("/creators");
+  revalidatePath("/creator");
+  redirect("/creators");
+}
+
+export async function approveCreatorApplication(form: FormData) {
+  await decideCreator(form, "ACTIVE");
+}
+
+export async function declineCreatorApplication(form: FormData) {
+  await decideCreator(form, "DECLINED");
+}
+
+/** Ends access without deleting the creator, their deals or their history. */
+export async function suspendCreator(form: FormData) {
+  await decideCreator(form, "CANCELLED");
 }

@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { requireOperator } from "@/lib/auth/operator";
 import { DealTermsSchema } from "@/lib/deals/terms";
 import { adviseForOpportunity, windowsFor } from "@/lib/deals/opportunityTerms";
+import { verifyAndStore } from "@/lib/content/verify";
+import { payLine } from "@/lib/calls/match";
 
 /**
  * Turning a mutual yes into a deal.
@@ -144,8 +146,13 @@ export async function convertHand(form: FormData): Promise<void> {
   const provenance = [
     `From ${hand.call.brandAccount.companyName}'s call “${hand.call.title}”.`,
   ];
-  if (hand.call.payRange) {
-    provenance.push(`They advertised ${hand.call.payRange}.`);
+  // The band, in the brand's own numbers, so the operator setting terms can
+  // see what the creator was answering. Still just a note: the advisor's
+  // figure and the band are frequently not the same number, and which one
+  // wins is a human's call.
+  const advertised = payLine(hand.call);
+  if (advertised) {
+    provenance.push(`They advertised ${advertised}.`);
   }
   if (hand.call.brief) {
     provenance.push(`${hand.call.brief.artistName}'s song.`);
@@ -237,4 +244,32 @@ export async function convertInterest(form: FormData): Promise<void> {
   revalidatePath("/creator");
   revalidatePath("/brand/roster");
   redirect(`/deals/${deal.id}`);
+}
+
+/**
+ * Look the post up again, from the console.
+ *
+ * The operator is the one who decides to invoice, so the person acting on a
+ * verdict should be able to take a fresh one rather than read a reading from
+ * last week. Nothing here decides anything: it writes a verdict and the deal
+ * still moves by hand through transition().
+ */
+export async function recheckPostedSubmission(form: FormData): Promise<void> {
+  await requireOperator();
+  const submissionId = text(form, "submissionId");
+  if (!submissionId) withError("Missing submission.");
+
+  try {
+    const verdict = await verifyAndStore(submissionId);
+    if (!verdict) withError("That submission has no posted link to check.");
+  } catch (e) {
+    // Surfaced rather than swallowed: an operator who pressed the button is
+    // owed the reason, unlike the creator's post-it-and-move-on path.
+    withError(e instanceof Error ? e.message : "Couldn't check that post.");
+  }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/creator/work");
+  revalidatePath("/brand/review");
+  redirect("/dashboard");
 }

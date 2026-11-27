@@ -1,3 +1,5 @@
+import { payLine } from "@/lib/calls/match";
+
 /**
  * The look of a call.
  *
@@ -140,9 +142,11 @@ function words(n: number): string {
 export function callMeta(call: {
   format: string | null;
   payRange: string | null;
+  payMinCents: number | null;
+  payMaxCents: number | null;
   postingWindow: string | null;
 }): string {
-  return [call.format, call.payRange, call.postingWindow]
+  return [call.format, payLine(call), call.postingWindow]
     .filter(Boolean)
     .join("  ·  ");
 }

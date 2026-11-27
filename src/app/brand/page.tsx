@@ -32,6 +32,14 @@ export default async function BrandHomePage(props: PageProps<"/brand">) {
   });
   const handsUp = calls.reduce((n, c) => n + c._count.applications, 0);
 
+  // Cuts waiting on this company. Only the latest version of a deal can still
+  // be PENDING, so this is a straight count rather than a grouping.
+  const toReview = account.brandId
+    ? await prisma.submission.count({
+        where: { status: "PENDING", deal: { brandId: account.brandId } },
+      })
+    : 0;
+
   const briefs = music
     ? await prisma.soundBrief.findMany({
         where: { brandAccountId: account.id },
@@ -82,6 +90,19 @@ export default async function BrandHomePage(props: PageProps<"/brand">) {
             browse the roster and tell me who interests you: they decide whether
             to open a conversation, and nothing reaches them until they do.
           </p>
+          {/* Somebody is waiting on them here, which is not true of
+              anything else on this page, so it goes above the calls line. */}
+          {toReview > 0 && (
+            <p className="mt-4 text-base">
+              <Link href="/brand/review" className="underline underline-offset-4">
+                Content to review
+              </Link>
+              <span className="text-neutral-500">
+                {" · "}
+                {toReview === 1 ? "one cut waiting" : `${toReview} cuts waiting`}
+              </span>
+            </p>
+          )}
           {calls.length > 0 && (
             <p className="mt-4 text-base">
               <Link href="/brand/calls" className="underline underline-offset-4">

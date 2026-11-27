@@ -59,8 +59,11 @@ export default async function CreatorLoginPage(
       </form>
 
       <p className="mt-8 text-sm text-neutral-500">
-        No account yet? Nspiire is invite-only while we bring on our first
-        creators. Your invite link comes from us, by email.
+        No account yet?{" "}
+        <Link href="/creator/apply" className="underline underline-offset-4">
+          Apply
+        </Link>
+        {" "}— a person reads every one. An invite link from us still works too.
       </p>
     </main>
   );

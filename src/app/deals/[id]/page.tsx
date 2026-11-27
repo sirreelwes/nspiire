@@ -17,6 +17,32 @@ import {
 } from "@/lib/deals/guardrails";
 import { transitionDeal, updateDealTerms } from "@/app/deals/actions";
 import {
+  openDealFunding,
+  recordOffPlatformFunding,
+  releaseFunding,
+  releaseKillFee,
+  returnFunding,
+  voidFunding,
+} from "@/app/deals/money";
+import {
+  KILL_FEE_BPS,
+  REVIEW_DAYS,
+  describeFee,
+  fundingLine,
+  killFeeEarned,
+  killSplit,
+  openFunding,
+  payoutLine,
+  releaseVerdict,
+  roundsLeft,
+  splitFor,
+  type FundingStatus,
+  type ReleaseVerdict,
+} from "@/lib/money/funding";
+import { stripeConfigured, stripeTestMode } from "@/lib/money/stripe";
+import { readVerification } from "@/lib/content/verify";
+import { SubmitButton } from "@/components/SubmitButton";
+import {
   Crumb,
   ErrorBanner,
   NotConnected,
@@ -41,6 +67,8 @@ async function load(id: string) {
       include: {
         brand: true,
         creator: true,
+        fundings: { orderBy: { createdAt: "desc" } },
+        submissions: { orderBy: { version: "asc" } },
         transitions: { orderBy: { createdAt: "desc" }, take: 100 },
       },
     });
@@ -79,6 +107,19 @@ export default async function DealPage(props: PageProps<"/deals/[id]">) {
     brandCategory: deal.brand.category,
   });
   const next = DEAL_FLOW[state];
+
+  // The money. `live` is the funding that is still in play; the rest are
+  // history and are listed under it so a returned-then-refunded deal reads as
+  // a sequence rather than a contradiction.
+  const live = openFunding(deal.fundings);
+  const accepted = deal.submissions.filter((s) => s.status === "ACCEPTED");
+  const postedCut = accepted.find((s) => s.postedUrl) ?? accepted[0] ?? null;
+  const verdict = releaseVerdict({
+    accepted: accepted.length > 0,
+    postedUrl: postedCut?.postedUrl ?? null,
+    verification: readVerification(postedCut?.verification),
+  });
+  const killEarned = killFeeEarned(deal.submissions);
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-10 sm:py-16">
@@ -137,6 +178,24 @@ export default async function DealPage(props: PageProps<"/deals/[id]">) {
               They asked for changes: “{deal.creatorTermsNote}”
             </p>
           )}
+        </Section>
+
+        {/* The money, between the creator's approval and the pipeline
+            buttons, because that is the order it happens in: they agree, the
+            brand pays, the work gets made, the money is released. */}
+        <Section title="Money">
+          <DealMoney
+            dealId={deal.id}
+            live={live}
+            history={deal.fundings.filter((f) => f.id !== live?.id)}
+            terms={terms}
+            creatorName={deal.creator.name}
+            payoutsReady={Boolean(deal.creator.stripeAccountId && deal.creator.payoutsEnabled)}
+            termsCurrent={termsApprovalIsCurrent(deal)}
+            verdict={verdict}
+            killEarned={killEarned}
+            roundsLeft={roundsLeft(deal.submissions)}
+          />
         </Section>
 
         <Section title="Move this deal">
@@ -383,5 +442,264 @@ function When({ at }: { at: Date }) {
     <time dateTime={iso} className="text-xs tabular-nums text-neutral-400">
       {shown} UTC
     </time>
+  );
+}
+
+/**
+ * The money on one deal, and the four things an operator can do to it.
+ *
+ * Written to be read before it is clicked. Every button says what will move
+ * and to whom, the numbers are broken out rather than totalled, and anything
+ * that cannot be done right now is shown as a sentence explaining why rather
+ * than a disabled control with no explanation. This is the screen where a
+ * person decides to send somebody else's money, and a UI that is merely
+ * efficient here is a UI that produces mistakes.
+ */
+function DealMoney({
+  dealId,
+  live,
+  history,
+  terms,
+  creatorName,
+  payoutsReady,
+  termsCurrent,
+  verdict,
+  killEarned,
+  roundsLeft: left,
+}: {
+  dealId: string;
+  live: {
+    id: string;
+    status: FundingStatus;
+    amountCents: number;
+    currency: string;
+    feeBps: number;
+    offPlatform: boolean;
+    note: string | null;
+  } | null;
+  history: {
+    id: string;
+    status: FundingStatus;
+    amountCents: number;
+    currency: string;
+    feeBps: number;
+    offPlatform: boolean;
+    note: string | null;
+    releasedCents: number | null;
+    returnedCents: number | null;
+    createdAt: Date;
+  }[];
+  terms: { amountCents: number | null; currency: string };
+  creatorName: string;
+  payoutsReady: boolean;
+  termsCurrent: boolean;
+  verdict: ReleaseVerdict;
+  killEarned: boolean;
+  roundsLeft: number;
+}) {
+  const configured = stripeConfigured();
+
+  return (
+    <div className="flex flex-col gap-5">
+      {!configured && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-snug text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          Stripe isn&apos;t configured on this deployment, so nothing here can
+          charge or pay. You can still record money that moved another way.
+        </p>
+      )}
+      {configured && stripeTestMode() && (
+        <p className="rounded-lg border border-neutral-300 bg-neutral-50 px-4 py-3 text-xs text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
+          Stripe is in test mode. Nothing charged here is real money.
+        </p>
+      )}
+
+      {!live ? (
+        <div>
+          <p className="text-sm text-neutral-500">
+            No money is committed to this deal.{" "}
+            {terms.amountCents
+              ? `Asking ${new Intl.NumberFormat("en-US", {
+                  style: "currency",
+                  currency: terms.currency,
+                  maximumFractionDigits: 0,
+                }).format(terms.amountCents / 100)} would put it at Stripe before ${creatorName} makes anything.`
+              : "Put an amount on the terms first."}
+          </p>
+          {!termsCurrent && (
+            <p className={hint}>
+              {creatorName} hasn&apos;t approved these terms, so the brand
+              can&apos;t be asked to pay them yet.
+            </p>
+          )}
+          {terms.amountCents != null && termsCurrent && (
+            <form action={openDealFunding} className="mt-3">
+              <input type="hidden" name="dealId" value={dealId} />
+              <SubmitButton pending="Asking…">Ask the brand to fund it</SubmitButton>
+            </form>
+          )}
+        </div>
+      ) : (
+        <div className="rounded-xl border border-neutral-200 px-4 py-4 dark:border-neutral-800">
+          <p className="text-sm font-medium">{fundingLine(live)}</p>
+          <p className={hint}>
+            {payoutLine(live.amountCents, live.feeBps, live.currency)} My cut is{" "}
+            {describeFee(live.feeBps)}, fixed when this funding was opened.
+          </p>
+          {live.note && (
+            <p className="mt-2 text-xs italic text-neutral-500">{live.note}</p>
+          )}
+
+          {live.status === "AWAITING" && (
+            <div className="mt-4 flex flex-col gap-4 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+              <p className="text-xs text-neutral-500">
+                The brand pays from their own review page. {creatorName}{" "}
+                can&apos;t submit a cut until it lands — which is the point, not
+                a limitation.
+              </p>
+              <form action={recordOffPlatformFunding} className="flex flex-col gap-2">
+                <input type="hidden" name="dealId" value={dealId} />
+                <input type="hidden" name="fundingId" value={live.id} />
+                <label className={label}>Or record money that arrived another way</label>
+                <input
+                  name="note"
+                  className={field}
+                  placeholder="Bank transfer, received 27 Nov, ref 8821"
+                  maxLength={500}
+                />
+                <p className={hint}>
+                  Required. This note is the only record of a payment Stripe
+                  never saw.
+                </p>
+                <SubmitButton variant="secondary" pending="Recording…">
+                  Mark it funded
+                </SubmitButton>
+              </form>
+              <form action={voidFunding}>
+                <input type="hidden" name="dealId" value={dealId} />
+                <input type="hidden" name="fundingId" value={live.id} />
+                <button type="submit" className={ghostBtn}>
+                  Cancel the request
+                </button>
+              </form>
+            </div>
+          )}
+
+          {live.status === "FUNDED" && (
+            <div className="mt-4 flex flex-col gap-5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-neutral-400">
+                  Before releasing
+                </p>
+                <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-300">
+                  {verdict.line}
+                </p>
+                {verdict.allow && verdict.confidence === "unchecked" && (
+                  <p className={hint}>
+                    Nothing is proving the post exists. Releasing is your
+                    judgement, not the system&apos;s.
+                  </p>
+                )}
+                {!payoutsReady && !live.offPlatform && (
+                  <p className={hint}>
+                    {creatorName} hasn&apos;t finished payout setup with Stripe,
+                    so there is nowhere to send this yet.
+                  </p>
+                )}
+              </div>
+
+              {verdict.allow && (
+                <form action={releaseFunding}>
+                  <input type="hidden" name="dealId" value={dealId} />
+                  <input type="hidden" name="fundingId" value={live.id} />
+                  <SubmitButton pending="Paying…">
+                    Pay {creatorName}{" "}
+                    {new Intl.NumberFormat("en-US", {
+                      style: "currency",
+                      currency: live.currency,
+                      maximumFractionDigits: 0,
+                    }).format(splitFor(live.amountCents, live.feeBps).netCents / 100)}
+                  </SubmitButton>
+                </form>
+              )}
+
+              <div>
+                <p className="text-xs uppercase tracking-wide text-neutral-400">
+                  If the brand rejected the work
+                </p>
+                <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-300">
+                  {killEarned
+                    ? `Earned: ${creatorName} gets ${new Intl.NumberFormat("en-US", {
+                        style: "currency",
+                        currency: live.currency,
+                        maximumFractionDigits: 0,
+                      }).format(killSplit(live.amountCents).creatorCents / 100)} whole — no cut taken — and the rest goes back.`
+                    : left > 0
+                      ? `Not yet. The brand still has ${left} revision ${
+                          left === 1 ? "round" : "rounds"
+                        }, or ${REVIEW_DAYS} working days to answer a cut.`
+                      : `Not yet — no cut has been sent back and nothing is past ${REVIEW_DAYS} working days.`}
+                </p>
+                {killEarned && (
+                  <form action={releaseKillFee} className="mt-3 flex flex-col gap-2">
+                    <input type="hidden" name="dealId" value={dealId} />
+                    <input type="hidden" name="fundingId" value={live.id} />
+                    <input
+                      name="note"
+                      className={field}
+                      placeholder="Why it was rejected — both sides see this"
+                      maxLength={500}
+                    />
+                    <SubmitButton variant="secondary" pending="Splitting…">
+                      Pay the {describeFee(KILL_FEE_BPS)} kill fee, return the rest
+                    </SubmitButton>
+                  </form>
+                )}
+              </div>
+
+              <form
+                action={returnFunding}
+                className="flex flex-col gap-2 border-t border-neutral-200 pt-4 dark:border-neutral-800"
+              >
+                <input type="hidden" name="dealId" value={dealId} />
+                <input type="hidden" name="fundingId" value={live.id} />
+                <label className={label}>Give it all back</label>
+                <input
+                  name="note"
+                  className={field}
+                  placeholder="Why — both sides see this"
+                  maxLength={500}
+                />
+                <p className={hint}>
+                  The creator never posted, or the deal died. Nothing to{" "}
+                  {creatorName}, nothing to me.
+                </p>
+                <button type="submit" className={ghostBtn}>
+                  Return the full amount
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      )}
+
+      {history.length > 0 && (
+        <div>
+          <p className="text-xs uppercase tracking-wide text-neutral-400">Before this</p>
+          <ul className="mt-2 flex flex-col gap-2">
+            {history.map((f) => (
+              <li key={f.id} className="text-xs text-neutral-500">
+                {f.createdAt.toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })}
+                {" · "}
+                {fundingLine(f)}
+                {f.note ? ` — ${f.note}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }

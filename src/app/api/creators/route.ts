@@ -57,6 +57,11 @@ export async function POST(request: Request) {
         name: input.name,
         email: input.email,
         niche: input.niche,
+        // Operator-only endpoint (see denyIfPublic above), so onboarding
+        // through it is the approval — same reasoning as inviteNewCreator().
+        membership: "ACTIVE",
+        decidedAt: new Date(),
+        decidedBy: "operator",
         rateCard,
         guardrails,
         voiceProfile,

@@ -102,8 +102,15 @@ export function checkDealGuardrails(
   return out;
 }
 
-/** Rate-card keys are creator-typed, so match case-insensitively. */
-function lookupFloor(g: Guardrails, format: string): number | null {
+/**
+ * Rate-card keys are creator-typed, so match case-insensitively.
+ *
+ * Exported because the calls feed decides which calls clear a creator's floor
+ * (lib/calls/match.ts) and that has to mean the same thing as the guardrail
+ * this function backs. Two readings of "the floor for this format" is one
+ * reading too many.
+ */
+export function lookupFloor(g: Guardrails, format: string): number | null {
   const wanted = format.trim().toLowerCase();
   for (const [key, cents] of Object.entries(g.floorRatesCents)) {
     if (key.trim().toLowerCase() === wanted) return cents;

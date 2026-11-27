@@ -6,6 +6,11 @@ import { parseMetrics, formatCount, formatRate } from "@/lib/creators/metrics";
 import { NotConnected, ghostBtn, primaryBtn } from "@/app/deals/ui";
 import { countBrandsWithoutSummary } from "@/lib/brands/summaries";
 import { writeMissingBrandSummaries } from "@/app/brands/actions";
+import { arch } from "@/components/Button";
+import {
+  approveCreatorApplication,
+  declineCreatorApplication,
+} from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +31,13 @@ export default async function CreatorsPage(props: PageProps<"/creators">) {
         countBrandsWithoutSummary(prisma),
       ])
     : [[], 0];
+
+  // Applications first, and out of the roster list entirely. Someone who
+  // applied an hour ago is a decision waiting to be made, not a creator —
+  // leaving them in the list with everyone else is how an application sits
+  // unanswered for a week behind a name that looks like all the others.
+  const waiting = creators.filter((c) => c.membership === "PENDING");
+  const roster = creators.filter((c) => c.membership !== "PENDING");
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-10 sm:py-14">
@@ -61,14 +73,78 @@ export default async function CreatorsPage(props: PageProps<"/creators">) {
         </form>
       )}
 
+      {/* The queue. Hidden when it is empty rather than showing "nothing
+          here" every day of the week — the console is read at a glance, and a
+          heading that is usually about nothing trains you to skip it. */}
+      {waiting.length > 0 && (
+        <>
+          <h2 className="mt-10 text-base font-medium uppercase tracking-wide text-neutral-400">
+            Applied, waiting on you
+          </h2>
+          <div className="mt-4 flex flex-col gap-4">
+            {waiting.map((c) => {
+              const primary = c.socials[0];
+              const stored = parseMetrics(primary?.metrics);
+              const followers =
+                stored.followerCount ?? primary?.followerCount ?? null;
+              return (
+                <div
+                  key={c.id}
+                  className="rounded-xl border border-neutral-200 px-5 py-5 dark:border-neutral-800"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <span className="text-lg font-medium">{c.name}</span>
+                    <span className="text-sm text-neutral-500">
+                      applied{" "}
+                      {(c.appliedAt ?? c.createdAt).toISOString().slice(0, 10)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-base text-neutral-500">
+                    {c.email}
+                    {primary
+                      ? ` · ${primary.platform.toLowerCase()} @${primary.handle}`
+                      : " · no account given"}
+                    {followers != null
+                      ? ` · ${formatCount(followers)} followers`
+                      : ""}
+                  </p>
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <form action={approveCreatorApplication}>
+                      <input type="hidden" name="creatorId" value={c.id} />
+                      <button type="submit" className={arch("primary", "md")}>
+                        Let them in
+                      </button>
+                    </form>
+                    <form
+                      action={declineCreatorApplication}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <input type="hidden" name="creatorId" value={c.id} />
+                      <input
+                        name="note"
+                        placeholder="Reason (they see this)"
+                        className="rounded-xl border border-neutral-300 px-4 py-2.5 text-base dark:border-neutral-700 dark:bg-neutral-900"
+                      />
+                      <button type="submit" className={arch("secondary", "md")}>
+                        Decline
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
       <div className="mt-8 rounded-xl border border-neutral-200 dark:border-neutral-800">
-        {creators.length === 0 ? (
+        {roster.length === 0 ? (
           <p className="px-4 py-6 text-sm text-neutral-500">
             No creators yet.
           </p>
         ) : (
           <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
-            {creators.map((c) => {
+            {roster.map((c) => {
               const primary = c.socials[0];
               // Onboarding writes followerCount to its own column and leaves
               // metrics empty until a sync runs, so fall back to the column

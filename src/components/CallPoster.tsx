@@ -30,6 +30,8 @@ export type CallCardData = {
   vibe: string | null;
   format: string | null;
   payRange: string | null;
+  payMinCents: number | null;
+  payMaxCents: number | null;
   postingWindow: string | null;
   spots: number | null;
   closesAt: Date | null;

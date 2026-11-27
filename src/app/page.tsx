@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { arch } from "@/components/Button";
 import { Logo } from "@/components/Logo";
 import { TileWall } from "@/components/TileWall";
 
@@ -7,14 +8,14 @@ import { TileWall } from "@/components/TileWall";
  *
  * Mostly wall on purpose. What this place is cannot be argued in a paragraph
  * — it can be shown, as a lot of people making a lot of things — so the
- * centre of the screen holds two things only: the mark and the line.
+ * centre of the screen holds three things only: the mark, the line said to
+ * the creator, and one arch.
  *
- * The doors are at the foot of the page and set as text. A pair of big
- * arches under the wordmark made the front page read as a sign-in screen,
- * which is the one thing it is not: almost nobody arriving here has an
- * account, and the ones who do are not looking for the door, they know where
- * it is. So it sits where a door sits — at the bottom, out of the way of the
- * thing the page is actually for.
+ * One arch, because a pair of them under the wordmark made the front page
+ * read as a sign-in screen, which is the one thing it is not: almost nobody
+ * arriving here has an account. A single call to action does not ask the
+ * visitor to say who they are first. The brand door stays at the foot of the
+ * page and set as text, where a brand will look for it.
  *
  * Built mobile-first: nearly every creator arrives on a phone, the wordmark
  * spans the screen, and the actions are full-width thumb targets.
@@ -39,9 +40,32 @@ export default function Home() {
             <Logo fluid />
           </h1>
 
+          {/* Said to the creator, about them. "Connecting creators to
+              campaigns" described the company; this describes what is
+              waiting for the person reading it, which is the only thing
+              that gets a stranger to tap. */}
           <p className="mt-7 text-xl leading-snug text-neutral-600 sm:text-2xl dark:text-neutral-300">
-            Connecting creators to campaigns.
+            Brands want to partner with you
           </p>
+
+          {/* One arch, not two. The pair of big buttons that used to sit
+              here was a choice of door — creator or brand — and a choice is
+              what made the page read as a sign-in screen. A single call to
+              action is the opposite: it does not ask the visitor who they
+              are, it tells them what to do next. The brand door stays a
+              text link at the foot, where a brand will look for it.
+
+              It opens the four steps at /creator/start, not the password
+              box. Almost nobody arriving from the wall has an account, and a
+              sign-in form is an answer to a question a stranger has not
+              asked yet; the steps answer it, and the door is at the end of
+              them. */}
+          <Link
+            href="/creator/start"
+            className={arch("primary", "lg", "mt-8 w-full max-w-[16rem] sm:w-auto")}
+          >
+            Get Nspiired
+          </Link>
         </div>
 
         {/* The foot of the first screen: what the product does, then the
@@ -69,24 +93,20 @@ export default function Home() {
             Nspiired content without the middleman
           </p>
 
-          {/* The doors, set as text and sized for a thumb by the padding
-              rather than by a box — a 44px target that does not look like a
-              button.
+          {/* The brand door, set as text and sized for a thumb by the
+              padding rather than by a box — a 44px target that does not look
+              like a button.
+
+              Only one link, because the creator's way in is the arch above
+              and a second link to the same page would only make the visitor
+              choose between two spellings of the same door. A returning
+              creator taps Get Nspiired and lands on their sign-in.
 
               The operator console is deliberately not here. It used to be,
               which gave a one-person internal login equal billing with the
               product and told every visitor where the back door is; it lives
               at /login and is bookmarked, not advertised. */}
-          <nav className="mt-2 flex flex-wrap items-center justify-center gap-x-1 text-base">
-            <Link
-              href="/creator/login"
-              className="px-3 py-3 text-neutral-600 underline decoration-neutral-300 underline-offset-[6px] transition-colors hover:text-[var(--logo-accent)] hover:decoration-[var(--logo-accent)] dark:text-neutral-300 dark:decoration-neutral-600"
-            >
-              Creator sign in
-            </Link>
-            <span aria-hidden className="text-neutral-400">
-              ·
-            </span>
+          <nav className="mt-2 flex items-center justify-center text-base">
             <Link
               href="/brand/apply"
               className="px-3 py-3 text-neutral-600 underline decoration-neutral-300 underline-offset-[6px] transition-colors hover:text-[var(--logo-accent)] hover:decoration-[var(--logo-accent)] dark:text-neutral-300 dark:decoration-neutral-600"

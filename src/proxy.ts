@@ -12,12 +12,19 @@ import type { NextRequest } from "next/server";
  *
  * What stays public, and why:
  *   /              the marketing page
+ *   /creator/start the four steps it sends a creator to
+ *   /creator/apply and the form at the end of them
  *   /login         obviously
  *   /terms         TikTok's review needs both of these reachable without
  *   /privacy       auth; gating them would fail the app submission
  *   /api/tiktok/callback   TikTok redirects the user here after consent, so it
  *                          cannot require a session. It is protected instead by
  *                          the CSRF state cookie it already checks.
+ *   /api/stripe/webhook    Stripe posts here server-to-server with no cookie
+ *                          at all. It is protected instead by an HMAC over the
+ *                          raw body under the endpoint secret — see
+ *                          verifyWebhook() in lib/money/stripe.ts, which is a
+ *                          stronger check than a session, not a weaker one.
  */
 
 const PUBLIC_PATHS = new Set([
@@ -26,10 +33,26 @@ const PUBLIC_PATHS = new Set([
   "/terms",
   "/privacy",
   "/api/tiktok/callback",
+  // Stripe's webhook. This is the one route a stranger can POST to that
+  // touches money, so it is worth being explicit about what guards it: the
+  // signature check in lib/money/stripe.ts, which refuses a wrong secret, a
+  // tampered body and a replayed request. The route verifies BEFORE it reads
+  // the payload, and a failure returns 400 without touching the database.
+  "/api/stripe/webhook",
   // A creator has to be able to reach their own sign-in and accept an invite
   // before they have any session at all.
   "/creator/login",
   "/creator/set-password",
+  // The four steps behind "Get Nspiired" on the marketing page, and the
+  // application form at the end of them. Both are read BEFORE there is any
+  // session to check — gating them would redirect every visitor to the login
+  // form they exist to explain.
+  //
+  // /creator/pending is deliberately NOT here. An applicant waiting on a
+  // decision has a session like anyone else, so the cookie check below lets
+  // them through; it is requireCreator() that sends them there.
+  "/creator/start",
+  "/creator/apply",
   // Brands apply for themselves, so registration is public — the gate is
   // membership, not registration.
   "/brand/login",

@@ -24,11 +24,18 @@ import {
   creatorPreviewOutreach,
   creatorRequestTermsChanges,
   creatorSignOut,
+  refreshPayoutStatus,
   setRosterListing,
+  startPayoutSetup,
+  updateRates,
 } from "./actions";
 import { arch } from "@/components/Button";
 import { CallCard } from "@/components/CallPoster";
 import { looksRelevant } from "@/lib/calls/poster";
+import { floorLine, lowestFloor, reachesFloor } from "@/lib/calls/match";
+import { parseGuardrails } from "@/lib/deals/guardrails";
+import { KILL_FEE_BPS, describeFee } from "@/lib/money/funding";
+import { stripeConfigured } from "@/lib/money/stripe";
 import { CreatorSetupForm } from "./setup-form";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +60,7 @@ const ERRORS: Record<string, string> = {
   draft: "I couldn't write that email just now. Give it a minute and try again.",
   nodraft: "That one needs an email written before you can approve it.",
   empty: "The subject and the message both need something in them.",
+  rate: "I need a number I can read for at least one format — nothing saved.",
 };
 
 /**
@@ -71,7 +79,7 @@ const ERRORS: Record<string, string> = {
  */
 export default async function CreatorHomePage(props: PageProps<"/creator">) {
   const creator = await requireCreator();
-  const { error, show, skipped } = await props.searchParams;
+  const { error, show, skipped, rates: saved, payout } = await props.searchParams;
 
   const now = new Date();
 
@@ -187,9 +195,30 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
       ? shownAdvice[0]!.amountCents
       : null;
 
+  // The same price match the feed makes — reachesFloor() against this
+  // creator's own floor. It has to be the same set here, or the greeting
+  // counts calls that the feed then doesn't show and the number reads as a
+  // bug. Everything below counts `reachable`, never `openCalls`.
+  const reachable = openCalls.filter((c) => reachesFloor(c, creator.guardrails));
+
+  // The card, as rows, so "what you'll take" can be shown and edited. Rate
+  // card and floors are two Json maps keyed the same way; a format in one and
+  // not the other falls back to the rate, which is what onboarding stores when
+  // no floor was given.
+  const guards = parseGuardrails(creator.guardrails);
+  const card = (creator.rateCard ?? {}) as Record<string, unknown>;
+  const rates = Object.entries(card)
+    .filter(([, cents]) => typeof cents === "number" && cents > 0)
+    .map(([format, cents]) => ({
+      format,
+      rateCents: cents as number,
+      floorCents: guards.floorRatesCents[format] ?? (cents as number),
+    }));
+  const lowFloor = lowestFloor(creator.guardrails);
+
   // Two of them on this page, closest-to-them first. The rest are one tap
   // away: a feed belongs on the feed, not stacked under a dashboard.
-  const callsShown = [...openCalls]
+  const callsShown = [...reachable]
     .sort(
       (a, b) =>
         Number(looksRelevant(b, creator.niche)) -
@@ -203,7 +232,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
     toRead: toRead.length,
     toSign: deals.filter((d) => !termsApprovalIsCurrent(d)).length,
     toAnswer: inbound.length,
-    callsOpen: openCalls.length,
+    callsOpen: reachable.length,
     justChosen: chosen.filter(
       (a) =>
         a.decidedAt != null &&
@@ -217,13 +246,44 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
       ? ERRORS[error]
       : typeof skipped === "string" && skipped
         ? `Okay, I've skipped ${skipped}.`
-        : null;
+        : saved
+          ? "Saved. That's the line I'll hold, and the calls I show you follow it."
+          : payout === "ready"
+            ? "Stripe says you're all set. I can pay you the moment a post is verified."
+            : payout === "waiting"
+              ? "Stripe still wants something from you — open it again and finish the last step."
+              : payout === "back"
+                ? "Thanks. Let me check with Stripe whether that went through."
+                : null;
+
+
+  // What content review is waiting on this creator. Read off the latest cut
+  // per deal: submissions are append-only, so a superseded v1 keeps saying
+  // CHANGES_REQUESTED forever and counting rows would overstate it.
+  const cuts = await prisma.submission.findMany({
+    where: { deal: { creatorId: creator.id } },
+    select: { dealId: true, version: true, status: true, postedUrl: true },
+    orderBy: { version: "desc" },
+  });
+  const latestCut = new Map<string, (typeof cuts)[number]>();
+  for (const c of cuts) if (!latestCut.has(c.dealId)) latestCut.set(c.dealId, c);
+  const owedCuts = [...latestCut.values()].filter(
+    (c) =>
+      c.status === "CHANGES_REQUESTED" ||
+      (c.status === "ACCEPTED" && !c.postedUrl),
+  ).length;
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-10 sm:py-16">
       <header className="mb-10 flex flex-wrap items-center gap-x-4 gap-y-3">
         <Link href="/" aria-label="Nspiire home page" className="shrink-0">
           <LogoMark size={34} />
+        </Link>
+        <Link href="/creator/work" className="text-base underline underline-offset-4">
+          Your work
+          {owedCuts > 0 && (
+            <span className="text-neutral-500"> · {owedCuts} waiting on you</span>
+          )}
         </Link>
         <form action={creatorSignOut} className="ml-auto">
           <button
@@ -342,7 +402,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
               Iris assembled. */}
           {callsShown.length > 0 && (
             <Section
-              title={openCalls.length === 1 ? "A call is open" : "Calls open now"}
+              title={reachable.length === 1 ? "A call is open" : "Calls open now"}
               intro="Raise your hand on the ones you want. Nobody can reach you until you do."
             >
               <ul className="flex flex-col gap-8">
@@ -358,8 +418,8 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
               </ul>
               <div className="mt-6">
                 <Link href="/creator/calls" className={arch("secondary", "md")}>
-                  {openCalls.length > 2
-                    ? `See all ${openCalls.length} calls`
+                  {reachable.length > 2
+                    ? `See all ${reachable.length} calls`
                     : "See all calls"}
                 </Link>
               </div>
@@ -553,6 +613,134 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
               </ul>
             </Section>
           )}
+
+          {/* What the price match runs on. Behind a press, because a creator
+              opening this page is not usually here to edit a rate — but it
+              has to BE here: the floor decides which calls they are shown, and
+              a number you can't change is not a number you set. */}
+          <Section title="What you'll take">
+            <div className="rounded-xl border border-neutral-200 px-5 py-5 dark:border-neutral-800">
+              {rates.length === 0 ? (
+                <p className="text-base leading-snug text-neutral-500">
+                  You haven&apos;t set a rate yet, so every open call reaches
+                  you. Tell me what you charge and I&apos;ll stop showing you
+                  the ones that pay under it.
+                </p>
+              ) : (
+                <>
+                  <p className="text-base leading-snug text-neutral-600 dark:text-neutral-300">
+                    I don&apos;t show you calls paying under your floor, and I
+                    never accept terms under it.{" "}
+                    {lowFloor != null && (
+                      <>Right now that line is {floorLine(lowFloor)}.</>
+                    )}
+                  </p>
+                  <details className="mt-3">
+                    <summary className="cursor-pointer text-sm text-neutral-500 underline underline-offset-4">
+                      Change it
+                    </summary>
+                    <form action={updateRates} className="mt-4 flex flex-col gap-5">
+                      {rates.map(({ format, rateCents, floorCents }) => (
+                        <div key={format} className="flex flex-col gap-2">
+                          <span className="text-sm uppercase tracking-[0.14em] text-neutral-400">
+                            {format}
+                          </span>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <label className="flex flex-col gap-1">
+                              <span className="text-sm text-neutral-500">
+                                You ask
+                              </span>
+                              <input
+                                name={`rate:${format}`}
+                                inputMode="decimal"
+                                defaultValue={formatMoney(rateCents)}
+                                className="rounded-xl border border-neutral-300 bg-transparent px-4 py-3 text-base dark:border-neutral-700"
+                              />
+                            </label>
+                            <label className="flex flex-col gap-1">
+                              <span className="text-sm text-neutral-500">
+                                You won&apos;t go under
+                              </span>
+                              <input
+                                name={`floor:${format}`}
+                                inputMode="decimal"
+                                defaultValue={formatMoney(floorCents)}
+                                className="rounded-xl border border-neutral-300 bg-transparent px-4 py-3 text-base dark:border-neutral-700"
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      ))}
+                      <p className="text-sm leading-snug text-neutral-500">
+                        A floor above what you ask would fail its own check, so
+                        I keep the one you had if that happens. Raising your
+                        floor shows you fewer calls; lowering it shows you more.
+                      </p>
+                      <SubmitButton pending="Saving…">Save</SubmitButton>
+                    </form>
+                  </details>
+                </>
+              )}
+            </div>
+          </Section>
+
+          {/* Getting paid. Sits above the roster toggle because it is the one
+              setting here that decides whether money can actually reach them,
+              and a creator who has done the work and cannot be paid is the
+              worst state this product has. */}
+          <Section title="Getting paid">
+            <div className="rounded-xl border border-neutral-200 px-5 py-5 dark:border-neutral-800">
+              <p className="text-base leading-snug text-neutral-600 dark:text-neutral-300">
+                {creator.payoutsEnabled
+                  ? "You're set up. Brands pay before you make anything, the money waits at Stripe, and it lands in your account once your post is verified."
+                  : creator.stripeAccountId
+                    ? "You started this and Stripe is still waiting on something — usually an ID photo or your bank details. Until it's finished I can hold money for you but not send it."
+                    : "Brands pay up front, before you make anything. Stripe holds it and pays you when your post goes live. Set this up once and it's done."}
+              </p>
+              <details className="mt-2">
+                <summary className="cursor-pointer text-sm text-neutral-500 underline underline-offset-4">
+                  Who holds the money
+                </summary>
+                <p className="mt-2 text-sm leading-snug text-neutral-500">
+                  Stripe does — never me, and never the brand. They pay it in
+                  when they commit, so you&apos;re not making anything on a
+                  promise, and it moves to you when the post is up and
+                  checked. If they turn the work down after their two rounds of
+                  changes, you keep {describeFee(KILL_FEE_BPS)} of the deal and
+                  I take nothing from it. Your bank details go to Stripe and I
+                  never see them.
+                </p>
+              </details>
+              {stripeConfigured() ? (
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <form action={startPayoutSetup}>
+                    <SubmitButton
+                      variant={creator.payoutsEnabled ? "secondary" : "primary"}
+                      pending="Opening Stripe…"
+                    >
+                      {creator.payoutsEnabled
+                        ? "Update your details"
+                        : creator.stripeAccountId
+                          ? "Finish setting up"
+                          : "Set up getting paid"}
+                    </SubmitButton>
+                  </form>
+                  {creator.stripeAccountId && !creator.payoutsEnabled && (
+                    <form action={refreshPayoutStatus}>
+                      <SubmitButton variant="secondary" pending="Checking…">
+                        I&apos;ve finished — check again
+                      </SubmitButton>
+                    </form>
+                  )}
+                </div>
+              ) : (
+                <p className="mt-4 text-sm text-neutral-500">
+                  Payouts aren&apos;t switched on yet on this deployment. When
+                  they are, this is where you&apos;ll set them up.
+                </p>
+              )}
+            </div>
+          </Section>
 
           {/* Consent to being found. One line and a button; what brands would
               and would not see sits behind a press, because a creator agreeing
