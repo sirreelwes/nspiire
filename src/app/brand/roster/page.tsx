@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/Logo";
-import { SubmitButton } from "@/components/SubmitButton";
+import { ConsoleSubmit } from "@/components/Console";
+import { FIELD } from "@/components/console-ui";
 import { prisma } from "@/lib/prisma";
 import { requireActiveBrand } from "@/lib/auth/brand";
 import { formatCount, formatRate, parseMetrics } from "@/lib/creators/metrics";
@@ -9,7 +10,7 @@ import { brandExpressInterest, brandSignOut } from "../actions";
 export const dynamic = "force-dynamic";
 
 const field =
-  "rounded-xl border border-neutral-300 px-4 py-3 text-base dark:border-neutral-700 dark:bg-neutral-900";
+  FIELD;
 
 /**
  * The roster.
@@ -59,31 +60,38 @@ export default async function RosterPage() {
   const byCreator = new Map(interests.map((i) => [i.creatorId, i]));
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-10 sm:py-14">
-      <header className="mb-10 flex flex-wrap items-center gap-x-4 gap-y-3">
+    <main className="console flex-1">
+      <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:py-12">
+      <header className="mb-10 flex items-center gap-x-4 border-b border-[var(--line)] pb-5">
         <Link href="/" aria-label="Nspiire home page" className="shrink-0">
-          <LogoMark size={34} />
+          <LogoMark size={30} />
         </Link>
-        <Link href="/brand" className="text-base underline underline-offset-4">
+        <Link
+          href="/brand"
+          className="truncate font-display text-lg font-medium transition-colors hover:text-[var(--orange)]"
+        >
           {account.companyName}
         </Link>
-        <form action={brandSignOut} className="ml-auto">
-          <button type="submit" className="text-base text-neutral-500 underline underline-offset-4">
+        <form action={brandSignOut} className="ml-auto shrink-0">
+          <button
+            type="submit"
+            className="text-sm text-[var(--ink-soft)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
+          >
             Sign out
           </button>
         </form>
       </header>
 
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+      <h1 className="font-display text-4xl font-medium leading-[1.05] tracking-tight sm:text-5xl">
         The roster
       </h1>
-      <p className="mt-3 text-base leading-snug text-neutral-500">
+      <p className="mt-3 text-base leading-snug text-[var(--ink-soft)]">
         {music
-          ? "Tell me whose videos a song belongs in and I'll pass it on. They decide whether to open a conversation, and nothing reaches them until they say yes."
-          : "Tell me who interests you and I'll pass it on. They decide whether to open a conversation — nothing reaches them until they say yes."}
+          ? "Say whose videos a song belongs in and it gets passed on. They decide whether to open a conversation, and nothing reaches them until they say yes."
+          : "Say who interests you and it gets passed on. They decide whether to open a conversation — nothing reaches them until they say yes."}
       </p>
       {music && briefs.length === 0 && (
-        <p className="mt-3 text-base text-neutral-500">
+        <p className="mt-3 text-base text-[var(--ink-soft)]">
           You haven&apos;t added a song yet.{" "}
           <Link href="/brand" className="underline underline-offset-4">
             Add one
@@ -94,7 +102,7 @@ export default async function RosterPage() {
 
       <ul className="mt-8 flex flex-col gap-4">
         {creators.length === 0 && (
-          <li className="rounded-xl border border-neutral-200 px-5 py-4 text-base text-neutral-500 dark:border-neutral-800">
+          <li className="rounded-xl border border-[var(--line)] px-5 py-4 text-base text-[var(--ink-soft)]">
             Nobody on the roster yet.
           </li>
         )}
@@ -107,37 +115,37 @@ export default async function RosterPage() {
           return (
             <li
               key={c.id}
-              className="rounded-xl border border-neutral-200 px-5 py-5 dark:border-neutral-800"
+              className="rounded-xl border border-[var(--line)] px-5 py-5"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <span className="text-lg font-medium">{c.name}</span>
                 {s && (
-                  <span className="text-sm text-neutral-500">
+                  <span className="text-sm text-[var(--ink-soft)]">
                     @{s.handle} · {formatCount(s.followerCount)} followers
                   </span>
                 )}
               </div>
               {c.niche && (
-                <p className="mt-2 text-base leading-snug text-neutral-600 dark:text-neutral-300">
+                <p className="mt-2 text-base leading-snug text-[var(--ink)]">
                   {c.niche}
                 </p>
               )}
 
               <dl className="mt-3 grid grid-cols-3 gap-3 text-base">
                 <div>
-                  <dt className="text-sm text-neutral-500">Avg views</dt>
+                  <dt className="text-sm text-[var(--ink-soft)]">Avg views</dt>
                   <dd className="mt-0.5 font-medium tabular-nums">
                     {formatCount(m.avgViews)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-neutral-500">Eng / views</dt>
+                  <dt className="text-sm text-[var(--ink-soft)]">Eng / views</dt>
                   <dd className="mt-0.5 font-medium tabular-nums">
                     {formatRate(m.engagementRateByViews)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-neutral-500">Posts sampled</dt>
+                  <dt className="text-sm text-[var(--ink-soft)]">Posts sampled</dt>
                   <dd className="mt-0.5 font-medium tabular-nums">
                     {m.sampleSize || "—"}
                   </dd>
@@ -146,14 +154,14 @@ export default async function RosterPage() {
 
               {interest?.status === "ACCEPTED" ? (
                 <p className="mt-4 text-base font-medium text-[var(--logo-accent)]">
-                  {first} accepted{about} — I&apos;ll open a conversation.
+                  {first} accepted{about} — a conversation is open.
                 </p>
               ) : interest?.status === "DECLINED" ? (
-                <p className="mt-4 text-base text-neutral-500">
+                <p className="mt-4 text-base text-[var(--ink-soft)]">
                   Not a fit right now.
                 </p>
               ) : interest ? (
-                <p className="mt-4 text-base text-neutral-500">
+                <p className="mt-4 text-base text-[var(--ink-soft)]">
                   Interest passed on{about} — waiting on {first}.
                 </p>
               ) : music && briefs.length === 0 ? null : (
@@ -181,15 +189,16 @@ export default async function RosterPage() {
                     }
                     className={field}
                   />
-                  <SubmitButton pending="Passing it on…" className="self-start">
+                  <ConsoleSubmit pending="Passing it on…" className="self-start">
                     {music ? "Ask them to use it" : "I'm interested"}
-                  </SubmitButton>
+                  </ConsoleSubmit>
                 </form>
               )}
             </li>
           );
         })}
       </ul>
+      </div>
     </main>
   );
 }

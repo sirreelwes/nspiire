@@ -40,6 +40,71 @@
   }
 }
 
+/**
+ * The console opts out of dark mode, for its whole subtree.
+ *
+ * `dark:` is media-driven here, so on a machine set to dark every shared
+ * component rendered inside the console fired its dark half against white —
+ * CallCard's body copy came out at neutral-300 on #fff, about 1.9:1, which is
+ * unreadable. Scoping the variant is the only fix that holds: the alternative
+ * is auditing every component that might one day be used on this surface, and
+ * being wrong the first time somebody adds one.
+ *
+ * :where() so the variant keeps its specificity and still loses to a later
+ * utility the way an unscoped dark: would.
+ */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:not(.console, .console *)) {
+      @slot;
+    }
+  }
+}
+
+/**
+ * The signed-in console surface.
+ *
+ * Light only, and deliberately not wired to prefers-color-scheme. The call
+ * posters and the marketing pages invert; a workspace where somebody is
+ * reading money off the screen does not, because the palette below is built
+ * on burnt orange sitting on white and there is no dark ground that keeps
+ * those relationships. A brand opening this at midnight gets the same page as
+ * one opening it at noon, which is the right answer for a tool.
+ *
+ * Burnt orange is the mark's own --logo-accent (PMS 159, 4.59:1 on white).
+ * Everything else is chosen against it rather than near it: teal is its
+ * complement and carries money, so a figure never competes with an action;
+ * amber is the orange lightened past text duty and used only as fill; the
+ * ink and the greys are warm, because neutral grey next to burnt orange
+ * reads blue.
+ */
+.console {
+  --ink: #1c1410;
+  --ink-soft: #6b5d54;
+  --ink-faint: #9b8c82;
+  --orange: #bf5700;
+  --orange-deep: #934300;
+  --amber: #f2a341;
+  --teal: #0e6e66;
+  --cream: #fff7f0;
+  --sand: #fdeadb;
+  --line: #f0e2d6;
+  /* The one red on the surface, and it earns its place: going over your own
+     budget has to look different from spending it, and every other colour
+     here is either the accent or agrees with it. Kept dark and slightly blue
+     of the orange so the two never read as a gradient of each other. */
+  --alert: #a4161a;
+  color-scheme: light;
+  background: #ffffff;
+  color: var(--ink);
+  /* The two inherited tokens, pinned to this surface's own values. Without
+     them a console opened under a dark system theme inherits --foreground
+     near-white, and since --logo-ink follows --foreground the mark goes
+     white-on-white and reads as a broken image. */
+  --foreground: var(--ink);
+  --logo-ink: var(--ink);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Poster } from "@/components/CallPoster";
-import { SubmitButton } from "@/components/SubmitButton";
+import { ConsoleSubmit } from "@/components/Console";
+import { FIELD_AREA } from "@/components/console-ui";
 import { posterSeed } from "@/lib/calls/poster";
 import { publishCall, updateCall } from "./actions";
 
@@ -38,10 +39,10 @@ const FORMATS = [
   "Whatever works",
 ] as const;
 
-const field =
-  "w-full rounded-xl border border-neutral-300 bg-transparent px-4 py-3 text-base outline-none transition-colors focus:border-neutral-500 dark:border-neutral-700 dark:focus:border-neutral-400";
+const field = `w-full ${FIELD_AREA}`;
 
-const label = "text-sm uppercase tracking-[0.14em] text-neutral-400";
+const label =
+  "text-xs font-medium uppercase tracking-[0.18em] text-[var(--ink-faint)]";
 
 /** What the call already says, when this form is editing one. */
 export type ExistingCall = {
@@ -99,7 +100,7 @@ export function CallComposer({
       {/* The poster, live. Deliberately the first thing on the page: the
           headline is the only field that is hard to write, and seeing it set
           large is what tells a brand whether they have written one. */}
-      <div className="overflow-hidden rounded-[1.75rem] border border-neutral-200 dark:border-neutral-800">
+      <div className="overflow-hidden rounded-[1.75rem] border border-[var(--line)]">
         <Poster
           seed={posterSeed({ brandAccountId, title: headline })}
           company={companyName}
@@ -111,7 +112,7 @@ export function CallComposer({
             className={`font-display text-2xl font-medium leading-snug tracking-tight sm:text-3xl ${
               vibe.trim() && headline
                 ? ""
-                : "text-neutral-300 dark:text-neutral-700"
+                : "text-[var(--ink-faint)]"
             }`}
           >
             {/* Mirrors CallCard: the vibe owns the poster, and the headline
@@ -147,7 +148,7 @@ export function CallComposer({
             placeholder="soft, sunlit, unhurried"
             className={field}
           />
-          <span className="text-sm text-neutral-500">
+          <span className="text-sm text-[var(--ink-soft)]">
             This is the line on the poster. It is the only thing most creators
             will read before deciding to open it.
           </span>
@@ -230,7 +231,7 @@ export function CallComposer({
                 aria-label="Lowest you'd pay for one post"
                 className={field}
               />
-              <span className="text-base text-neutral-400" aria-hidden>
+              <span className="text-base text-[var(--ink-faint)]" aria-hidden>
                 to
               </span>
               <input
@@ -243,7 +244,7 @@ export function CallComposer({
                 className={field}
               />
             </div>
-            <span className="text-sm text-neutral-500">
+            <span className="text-sm text-[var(--ink-soft)]">
               Per post. Creators each set a rate they won&apos;t go under, so
               this is what decides who the call reaches — leave it blank and
               every creator sees it, with the price left to the conversation.
@@ -271,10 +272,10 @@ export function CallComposer({
               placeholder="$12,000"
               className={`${field} sm:max-w-xs`}
             />
-            <span className="text-sm text-neutral-500">
+            <span className="text-sm text-[var(--ink-soft)]">
               The whole campaign, not one post. Only you ever see this — it
-              never appears on the call and no creator is shown it. I use it to
-              keep a running total as you pick people.
+              never appears on the call and no creator is shown it. It keeps a
+              running total as you pick people.
             </span>
           </label>
 
@@ -313,19 +314,19 @@ export function CallComposer({
               <option value="week">A week</option>
               <option value="fortnight">Two weeks</option>
               <option value="month">A month</option>
-              <option value="open">Until I close it</option>
+              <option value="open">Until you close it</option>
             </select>
           </label>
         )}
       </div>
 
       <div className="mt-10">
-        <SubmitButton
+        <ConsoleSubmit
           size="lg"
           pending={editing ? "Saving…" : "Putting it out…"}
         >
           {editing ? "Save the changes" : "Put out the call"}
-        </SubmitButton>
+        </ConsoleSubmit>
       </div>
     </form>
   );

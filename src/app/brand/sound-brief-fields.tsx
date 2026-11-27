@@ -1,5 +1,6 @@
-const field =
-  "rounded-xl border border-neutral-300 px-4 py-3.5 text-base dark:border-neutral-700 dark:bg-neutral-900";
+import { FIELD } from "@/components/console-ui";
+
+const field = FIELD;
 
 /**
  * One song, the way a manager actually briefs it. Shared by the sign-up at
@@ -33,7 +34,7 @@ export function SoundBriefFields({ compact = false }: { compact?: boolean }) {
           className={field}
         />
         {!compact && (
-          <span className="text-sm text-neutral-500">
+          <span className="text-sm text-[var(--ink-soft)]">
             This is what I match creators against. The less you script, the
             better the videos land.
           </span>

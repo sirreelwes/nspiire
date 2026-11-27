@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/Logo";
-import { arch } from "@/components/Button";
+import { ALERT, FIELD, SOLID } from "@/components/console-ui";
 import { FormGate } from "@/components/FormGate";
 import { brandApply } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-const field =
-  "rounded-xl border border-neutral-300 px-4 py-3.5 text-base dark:border-neutral-700 dark:bg-neutral-900";
+const field = FIELD;
 
 const MESSAGES: Record<string, string> = {
   missing: "Company and contact name are both needed.",
@@ -36,22 +35,23 @@ export default async function BrandApplyPage(
   const { error } = await props.searchParams;
 
   return (
-    <main className="mx-auto w-full max-w-md flex-1 px-5 py-12">
+    <main className="console flex-1">
+      <div className="mx-auto w-full max-w-md px-5 py-12">
       <Link href="/" aria-label="Nspiire home page" className="inline-block">
         <LogoMark size={34} />
       </Link>
 
-      <h1 className="mt-8 text-3xl font-semibold tracking-tight sm:text-4xl">
+      <h1 className="mt-8 font-display text-4xl font-medium leading-[1.05] tracking-tight sm:text-5xl">
         Tell us who you&apos;re looking for
       </h1>
-      <p className="mt-3 text-base leading-snug text-neutral-500">
+      <p className="mt-3 text-base leading-snug text-[var(--ink-soft)]">
         Nspiire represents creators and handles their deals end to end. Join the
         interest list and we&apos;ll come to you when we have someone who fits —
         or sooner, if you tell us what you need.
       </p>
 
       {typeof error === "string" && MESSAGES[error] && (
-        <p className="mt-6 rounded-lg border border-red-300 bg-red-50 px-5 py-4 text-base text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+        <p className={`mt-6 ${ALERT}`}>
           {MESSAGES[error]}
         </p>
       )}
@@ -105,23 +105,24 @@ export default async function BrandApplyPage(
             required
             className={field}
           />
-          <span className="text-sm text-neutral-500">At least 12 characters.</span>
+          <span className="text-sm text-[var(--ink-soft)]">At least 12 characters.</span>
         </label>
-        <button type="submit" className={arch("primary", "md", "mt-2 w-full")}>
+        <button type="submit" className={`${SOLID} mt-2 w-full`}>
           Join the interest list
         </button>
       </form>
 
-      <p className="mt-8 text-sm text-neutral-500">
+      <p className="mt-8 text-sm text-[var(--ink-soft)]">
         There&apos;s nothing to pay. We&apos;ll tell you if that ever changes.
       </p>
-      <p className="mt-3 text-sm text-neutral-500">
+      <p className="mt-3 text-sm text-[var(--ink-soft)]">
         Already on the list?{" "}
         <Link href="/brand/login" className="underline underline-offset-4">
           Sign in
         </Link>
         .
       </p>
+      </div>
     </main>
   );
 }

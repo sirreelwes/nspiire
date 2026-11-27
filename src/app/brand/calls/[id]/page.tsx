@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LogoMark } from "@/components/Logo";
-import { arch } from "@/components/Button";
 import { Poster } from "@/components/CallPoster";
-import { SubmitButton } from "@/components/SubmitButton";
+import { ConsoleSubmit, OUTLINE } from "@/components/Console";
 import { prisma } from "@/lib/prisma";
 import { requireBrandAccount } from "@/lib/auth/brand";
 import { formatCount, formatRate, parseMetrics } from "@/lib/creators/metrics";
@@ -103,37 +102,44 @@ export default async function BrandCallPage(
   const suggesting = suggestOffer(call, spend, "CLIMBING") != null;
 
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 px-5 py-10 sm:py-14">
-      <header className="mb-10 flex flex-wrap items-center gap-x-4 gap-y-3">
+    <main className="console flex-1">
+      <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:py-12">
+      <header className="mb-10 flex items-center gap-x-4 border-b border-[var(--line)] pb-5">
         <Link href="/" aria-label="Nspiire home page" className="shrink-0">
-          <LogoMark size={34} />
+          <LogoMark size={30} />
+        </Link>
+        <Link
+          href="/brand"
+          className="truncate font-display text-lg font-medium transition-colors hover:text-[var(--orange)]"
+        >
+          {call.brandAccount.companyName}
         </Link>
         <Link
           href="/brand/calls"
-          className="text-base underline underline-offset-4"
+          className="ml-auto shrink-0 text-sm text-[var(--ink-soft)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
         >
           Your calls
         </Link>
       </header>
 
       {posted && (
-        <p className="mb-8 rounded-xl border border-neutral-200 px-5 py-4 text-base leading-snug dark:border-neutral-800">
+        <p className="mb-8 rounded-xl border border-[var(--sand)] bg-[var(--cream)] px-5 py-4 text-base leading-snug">
           {call.status === "OPEN"
-            ? "It's out. I'll tell you as hands go up."
-            : "Got it — I'll read it and put it out. You'll hear from me today."}
+            ? "It's out. Hands show up here as they go up."
+            : "Got it. We read the first one before it goes out — you'll hear today."}
         </p>
       )}
       {saved && (
-        <p className="mb-8 rounded-xl border border-neutral-200 px-5 py-4 text-base leading-snug dark:border-neutral-800">
+        <p className="mb-8 rounded-xl border border-[var(--sand)] bg-[var(--cream)] px-5 py-4 text-base leading-snug">
           {call.status === "OPEN"
             ? "Saved. The creators looking at it see the new version now."
             : call.status === "PENDING"
-              ? "Saved — I'll read it again and come back to you."
+              ? "Saved. We'll read it again and come back to you."
               : "Saved."}
         </p>
       )}
 
-      <div className="overflow-hidden rounded-[1.75rem] border border-neutral-200 dark:border-neutral-800">
+      <div className="overflow-hidden rounded-[1.75rem] border border-[var(--line)]">
         <Poster
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
@@ -145,16 +151,16 @@ export default async function BrandCallPage(
           <h1 className="font-display text-3xl font-medium leading-tight tracking-tight sm:text-4xl">
             {call.title}
           </h1>
-          <p className="mt-4 text-lg leading-snug text-neutral-600 dark:text-neutral-300">
+          <p className="mt-4 text-lg leading-snug text-[var(--ink)]">
             {call.looking}
           </p>
           {call.deliverables && (
-            <p className="mt-3 text-base leading-snug text-neutral-500">
+            <p className="mt-3 text-base leading-snug text-[var(--ink-soft)]">
               {call.deliverables}
             </p>
           )}
           {(meta || spots || closes) && (
-            <p className="mt-5 text-base text-neutral-500">
+            <p className="mt-5 text-base text-[var(--ink-soft)]">
               {[meta, spots, call.status === "OPEN" ? closes : null]
                 .filter(Boolean)
                 .join("  ·  ")}
@@ -172,9 +178,9 @@ export default async function BrandCallPage(
       </div>
 
       {call.status === "DECLINED" && (
-        <p className="mt-6 rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 text-base leading-snug text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        <p className="mt-6 rounded-xl border border-[var(--alert)] bg-white px-5 py-4 text-base leading-snug text-[var(--alert)]">
           {call.reviewNote ||
-            "I'm not putting this one out. Reply to the email you signed up with and we'll sort it."}
+            "This one isn't going out. Reply to the email you signed up with and we'll sort it."}
         </p>
       )}
 
@@ -185,7 +191,7 @@ export default async function BrandCallPage(
           title="Where it stands"
           intro="Your budget, and what the people in it are likely to do. Only you see this."
         >
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-6 rounded-2xl border border-neutral-200 px-5 py-6 dark:border-neutral-800 sm:grid-cols-3 sm:px-6">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-6 rounded-2xl bg-[var(--cream)] px-5 py-6 sm:grid-cols-3 sm:px-6">
             <Figure
               term="Budget"
               value={
@@ -266,7 +272,7 @@ export default async function BrandCallPage(
               posts, which is both the most honest thing available and not the
               same as a forecast — so the sentence that says so sits with
               them rather than in a tooltip. */}
-          <p className="mt-4 text-sm leading-snug text-neutral-500">
+          <p className="mt-4 text-sm leading-snug text-[var(--ink-soft)]">
             Projections are each creator&apos;s own recent posts added up — one
             post each, not unique people, and the same audience can be counted
             twice across creators in one niche. Sponsored posts usually land
@@ -291,18 +297,18 @@ export default async function BrandCallPage(
               return (
                 <li
                   key={t.tier}
-                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl border border-neutral-200 px-5 py-4 dark:border-neutral-800"
+                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl border border-[var(--line)] px-5 py-4"
                 >
                   <span className="text-base font-medium">
                     {TIER_LABEL[t.tier]}
-                    <span className="ml-2 text-sm font-normal text-neutral-500">
+                    <span className="ml-2 text-sm font-normal text-[var(--ink-soft)]">
                       {TIER_NOTE[t.tier]}
                     </span>
                   </span>
-                  <span className="text-base tabular-nums text-neutral-500">
+                  <span className="text-base tabular-nums text-[var(--ink-soft)]">
                     {got} of {t.count}
                     {got >= t.count && (
-                      <span className="ml-2 text-[var(--logo-accent)]">
+                      <span className="ml-2 text-[var(--orange)]">
                         there
                       </span>
                     )}
@@ -312,7 +318,7 @@ export default async function BrandCallPage(
             })}
           </ul>
           {unplaced(cast) > 0 && (
-            <p className="mt-3 text-sm text-neutral-500">
+            <p className="mt-3 text-sm text-[var(--ink-soft)]">
               {unplaced(cast)} of the creators you picked{" "}
               {unplaced(cast) === 1 ? "has" : "have"} no follower count on
               record, so {unplaced(cast) === 1 ? "it isn't" : "they aren't"}{" "}
@@ -333,14 +339,14 @@ export default async function BrandCallPage(
             {chosen.map((a) => (
               <li
                 key={a.id}
-                className="rounded-2xl border border-neutral-200 px-5 py-5 dark:border-neutral-800"
+                className="rounded-2xl border border-[var(--line)] px-5 py-5"
               >
                 <Who creator={a.creator} />
-                <p className="mt-3 text-base leading-snug text-[var(--logo-accent)]">
+                <p className="mt-3 text-base leading-snug text-[var(--orange)]">
                   Both of you said yes.{" "}
                   {a.offerCents
-                    ? `${formatMoney(a.offerCents)} committed — I'll come to you with terms.`
-                    : "I'll come to you with terms."}
+                    ? `${formatMoney(a.offerCents)} committed — terms go to them next.`
+                    : "Terms go to them next."}
                 </p>
               </li>
             ))}
@@ -352,8 +358,8 @@ export default async function BrandCallPage(
 
       {call.status === "PENDING" ? (
         <Section title="Hands up">
-          <p className="text-base leading-snug text-neutral-500">
-            Nobody has seen it yet — it goes out once I&apos;ve read it.
+          <p className="text-base leading-snug text-[var(--ink-soft)]">
+            Nobody has seen it yet — it goes out once we&apos;ve read it.
           </p>
         </Section>
       ) : (
@@ -368,7 +374,7 @@ export default async function BrandCallPage(
           intro={
             raised.length > 0
               ? suggesting
-                ? `They put themselves forward for this. Each figure starts where your own band${payLine(call) ? ` (${payLine(call)})` : ""} puts a creator that size — the top for an established name, the bottom for a rising one. Change any of them to whatever you mean to pay; nobody is shown it until Iris puts terms to them.`
+                ? `They put themselves forward for this. Each figure starts where your own band${payLine(call) ? ` (${payLine(call)})` : ""} puts a creator that size — the top for an established name, the bottom for a rising one. Change any of them to whatever you mean to pay; nobody is shown it until terms go out.`
                 : "They put themselves forward for this. Take the ones you want, at what you're putting behind them."
               : chosen.length > 0
                 ? "Nobody else waiting on you."
@@ -384,7 +390,7 @@ export default async function BrandCallPage(
               return (
                 <li
                   key={a.id}
-                  className="rounded-2xl border border-neutral-200 px-5 py-5 dark:border-neutral-800"
+                  className="rounded-2xl border border-[var(--line)] px-5 py-5"
                 >
                   {/* min-w-0 flex-1 on the name block, so the chip keeps the
                       right edge instead of being pushed under whichever
@@ -401,7 +407,7 @@ export default async function BrandCallPage(
                       past its own following — the honest version of "fast
                       rising". See runningAhead() for why that is a view ratio
                       rather than a growth rate. */}
-                  <p className="mt-1 text-base text-neutral-500">
+                  <p className="mt-1 text-base text-[var(--ink-soft)]">
                     {[
                       ahead,
                       m.sampleSize > 0
@@ -413,7 +419,7 @@ export default async function BrandCallPage(
                   </p>
 
                   {a.note && (
-                    <p className="mt-3 text-base leading-snug text-neutral-600 dark:text-neutral-300">
+                    <p className="mt-3 text-base leading-snug text-[var(--ink)]">
                       &ldquo;{a.note}&rdquo;
                     </p>
                   )}
@@ -430,7 +436,7 @@ export default async function BrandCallPage(
                       />
                       <input type="hidden" name="callId" value={call.id} />
                       <label className="flex flex-col gap-1">
-                        <span className="text-sm text-neutral-500">
+                        <span className="text-sm text-[var(--ink-soft)]">
                           What you&apos;re putting behind them
                         </span>
                         <input
@@ -440,12 +446,12 @@ export default async function BrandCallPage(
                           defaultValue={field(suggestOffer(call, spend, tier))}
                           placeholder={payLine(call) ?? "$500"}
                           aria-label={`What you're paying ${a.creator.name}`}
-                          className="w-36 rounded-xl border border-neutral-300 bg-transparent px-4 py-3 text-base tabular-nums outline-none transition-colors focus:border-neutral-500 dark:border-neutral-700 dark:focus:border-neutral-400"
+                          className="h-12 w-36 rounded-xl border border-[var(--line)] bg-white px-4 text-base tabular-nums outline-none transition-colors focus:border-[var(--orange)]"
                         />
                       </label>
-                      <SubmitButton pending="Choosing…">
+                      <ConsoleSubmit pending="Choosing…">
                         Choose them
-                      </SubmitButton>
+                      </ConsoleSubmit>
                     </form>
                     <form action={passApplicant}>
                       <input
@@ -454,9 +460,9 @@ export default async function BrandCallPage(
                         value={a.id}
                       />
                       <input type="hidden" name="callId" value={call.id} />
-                      <SubmitButton variant="secondary" pending="Passing…">
+                      <ConsoleSubmit variant="outline" pending="Passing…">
                         Not this one
-                      </SubmitButton>
+                      </ConsoleSubmit>
                     </form>
                   </div>
                 </li>
@@ -471,7 +477,7 @@ export default async function BrandCallPage(
           <input type="hidden" name="callId" value={call.id} />
           <button
             type="submit"
-            className="text-base text-neutral-500 underline underline-offset-4"
+            className="text-base text-[var(--ink-soft)] underline underline-offset-4"
           >
             Close this call
           </button>
@@ -480,11 +486,12 @@ export default async function BrandCallPage(
 
       {call.status === "CLOSED" && (
         <div className="mt-12">
-          <Link href="/brand/calls/new" className={arch("secondary", "md")}>
+          <Link href="/brand/calls/new" className={OUTLINE}>
             Put out another
           </Link>
         </div>
       )}
+      </div>
     </main>
   );
 }
@@ -548,11 +555,11 @@ function Section({
 }) {
   return (
     <section className="mt-12">
-      <h2 className="text-sm font-medium uppercase tracking-[0.16em] text-neutral-400">
+      <h2 className="text-xs font-medium uppercase tracking-[0.18em] text-[var(--ink-faint)]">
         {title}
       </h2>
       {intro && (
-        <p className="mt-2 text-base leading-snug text-neutral-500">{intro}</p>
+        <p className="mt-2 text-base leading-snug text-[var(--ink-soft)]">{intro}</p>
       )}
       <div className="mt-4">{children}</div>
     </section>
@@ -579,15 +586,15 @@ function Figure({
 }) {
   return (
     <div>
-      <dt className="text-sm text-neutral-500">{term}</dt>
+      <dt className="text-sm text-[var(--ink-soft)]">{term}</dt>
       <dd
         className={`mt-1 font-display text-2xl font-medium tabular-nums ${
-          over ? "text-red-700 dark:text-red-400" : ""
+          over ? "text-[var(--alert)]" : ""
         }`}
       >
         {value}
       </dd>
-      <dd className="mt-1 text-sm leading-snug text-neutral-500">{note}</dd>
+      <dd className="mt-1 text-sm leading-snug text-[var(--ink-soft)]">{note}</dd>
     </div>
   );
 }
@@ -602,7 +609,7 @@ function Figure({
  */
 function TierChip({ tier }: { tier: Tier | null }) {
   return (
-    <span className="shrink-0 rounded-full border border-neutral-300 px-3 py-1 text-sm text-neutral-600 dark:border-neutral-700 dark:text-neutral-300">
+    <span className="shrink-0 rounded-full border border-[var(--line)] px-3 py-1 text-sm text-[var(--ink)]">
       {tier ? TIER_LABEL[tier] : "Band unknown"}
     </span>
   );
@@ -641,10 +648,10 @@ function Who({
     <div>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-display text-xl font-medium">{creator.name}</span>
-        {s && <span className="text-base text-neutral-500">@{s.handle}</span>}
+        {s && <span className="text-base text-[var(--ink-soft)]">@{s.handle}</span>}
       </div>
       {facts.length > 0 && (
-        <p className="mt-1 text-base text-neutral-500">{facts.join("  ·  ")}</p>
+        <p className="mt-1 text-base text-[var(--ink-soft)]">{facts.join("  ·  ")}</p>
       )}
     </div>
   );

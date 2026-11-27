@@ -278,7 +278,10 @@ export interface Spend {
 /** What has actually been promised, out of what there is. */
 export function spendOf(
   budgetCents: number | null,
-  chosen: CastMember[],
+  // Only the figure is read, so a caller that has the offers but not the
+  // people -- the brand's home page, counting across calls -- can use this
+  // rather than growing a second way to add money up.
+  chosen: Pick<CastMember, "offerCents">[],
 ): Spend {
   const committedCents = chosen.reduce(
     (sum, c) => sum + (c.offerCents && c.offerCents > 0 ? c.offerCents : 0),
