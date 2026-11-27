@@ -17,6 +17,14 @@
 //     node scripts/seed-peppermayo.cjs --write
 //         actually create it, asking for the password twice
 //
+// The asking needs a real terminal. Some embedded panes -- Claude Code's own
+// terminal pane among them -- do not forward keystrokes to a process that has
+// put the tty in raw mode, so the prompt sits there taking nothing. From one
+// of those, copy the password and hand it over in one line instead, which
+// leaves the password out of shell history and off the disk:
+//
+//     PEPPERMAYO_PASSWORD="$(pbpaste)" node scripts/seed-peppermayo.cjs --write
+//
 // PEPPERMAYO_PASSWORD in the environment still works and skips the asking,
 // which is what a non-interactive run needs. It stopped being the only way
 // because exporting it and running the script are two shells' worth of state:
