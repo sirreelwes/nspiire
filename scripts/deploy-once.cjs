@@ -1,0 +1,132 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- plain CommonJS, run with node directly */
+/**
+ * One-off production data, applied by the production build (`vercel-build`).
+ *
+ * Here because production's database is only reachable from Vercel's build,
+ * not from where these changes were made. Each step is create-if-missing and
+ * leaves anything already there alone, so a second deploy changes nothing.
+ * Remove a step once it has run.
+ *
+ *   1. Peppermayo's wordmark on its Brand row, so its call posters show the
+ *      mark instead of the name in type. The SVG in seed-data/ was rebuilt by
+ *      lib/brands/logo.ts from the geometry on peppermayo.com (one <path>,
+ *      currentColor), and looked at before it was committed.
+ *   2. A demo call for Pink Palm Puff, "Holiday Christmas", published to the
+ *      public feed. A demo, not a deal: Nspiire has no agreement with Pink Palm
+ *      Puff. The account has an unreachable .invalid address and no password,
+ *      so nobody can sign in as it and nothing is ever emailed to it.
+ *
+ * Never fails the build: a demo must not block a deploy. Problems are logged.
+ */
+const fs = require("node:fs");
+const path = require("node:path");
+const { PrismaClient } = require("@prisma/client");
+
+const PPP = {
+  brand: {
+    name: "Pink Palm Puff",
+    website: "https://pinkpalmpuff.com",
+    category: "Women's apparel",
+  },
+  account: {
+    email: "demo+pinkpalmpuff@nspiire.invalid",
+    companyName: "Pink Palm Puff",
+    contactName: "Pink Palm Puff (demo)",
+    website: "https://pinkpalmpuff.com",
+  },
+  call: {
+    title: "Holiday Christmas",
+    vibe: "pink tinsel, twinkle lights, cozy",
+    looking:
+      "Your Pink Palm Puff gear, styled into the holidays. Show the pieces living with your decor — a sweatshirt by the stockings, a set under the tree lights, a puff on the mantel next to the garland. Bright, pink, cozy, and very you.",
+    format: "Dedicated video",
+    deliverables:
+      "One 20–40s video showing your Pink Palm Puff pieces styled with your holiday decor, with the pieces named on screen or in the caption. Posted between 15 and 24 December.",
+    postingWindow: "15 – 24 Dec",
+    payMinCents: 25_000,
+    payMaxCents: 80_000,
+    spots: 10,
+    closesInDays: 14,
+  },
+};
+
+async function peppermayoWordmark(prisma) {
+  const brand = await prisma.brand.findUnique({
+    where: { name: "Peppermayo" },
+    select: { id: true, logoSvg: true },
+  });
+  if (!brand) return console.log("[deploy-once] no Peppermayo brand row — skipped logo");
+  if (brand.logoSvg) return console.log("[deploy-once] Peppermayo logo already stored");
+  const svg = fs.readFileSync(path.join(__dirname, "seed-data", "peppermayo-wordmark.svg"), "utf8");
+  await prisma.brand.update({
+    where: { id: brand.id },
+    // viewBox 0 0 170 24
+    data: { logoSvg: svg, logoAspect: 170 / 24, logoFetchedAt: new Date() },
+  });
+  console.log("[deploy-once] stored Peppermayo wordmark");
+}
+
+async function pinkPalmPuff(prisma) {
+  const brand = await prisma.brand.upsert({
+    where: { name: PPP.brand.name },
+    update: {},
+    create: PPP.brand,
+    select: { id: true },
+  });
+  const account = await prisma.brandAccount.upsert({
+    where: { email: PPP.account.email },
+    update: {},
+    create: {
+      ...PPP.account,
+      brandId: brand.id,
+      kind: "BRAND",
+      membership: "ACTIVE",
+      appliedAt: new Date(),
+      decidedAt: new Date(),
+      decidedBy: "operator",
+    },
+    select: { id: true },
+  });
+  const existing = await prisma.call.findFirst({
+    where: { brandAccountId: account.id, title: PPP.call.title },
+    select: { id: true },
+  });
+  if (existing) return console.log(`[deploy-once] Pink Palm Puff call already exists (${existing.id})`);
+  const { closesInDays, ...fields } = PPP.call;
+  const call = await prisma.call.create({
+    data: {
+      ...fields,
+      brandAccountId: account.id,
+      status: "OPEN",
+      visibility: "PUBLIC",
+      closesAt: new Date(Date.now() + closesInDays * 86_400_000),
+    },
+    select: { id: true },
+  });
+  console.log(`[deploy-once] created Pink Palm Puff call ${call.id}`);
+}
+
+async function main() {
+  if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") {
+    return console.log(`[deploy-once] ${process.env.VERCEL_ENV} build — skipped`);
+  }
+  if (!process.env.DATABASE_URL) return console.log("[deploy-once] no DATABASE_URL — skipped");
+  const prisma = new PrismaClient();
+  try {
+    const [{ ok }] = await prisma.$queryRawUnsafe(
+      `SELECT to_regclass('public."Call"') IS NOT NULL AS ok`,
+    );
+    if (!ok) return console.log('[deploy-once] no "Call" table — not the Nspiire database; skipped');
+    for (const step of [peppermayoWordmark, pinkPalmPuff]) {
+      try {
+        await step(prisma);
+      } catch (err) {
+        console.error(`[deploy-once] ${step.name} failed:`, err);
+      }
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+main().catch((err) => console.error("[deploy-once]", err));

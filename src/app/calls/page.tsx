@@ -51,6 +51,7 @@ export default async function CallsConsolePage() {
           email: true,
           membership: true,
           website: true,
+          brand: { select: { logoSvg: true } },
         },
       },
       brief: { select: { artistName: true, trackUrl: true } },
@@ -176,6 +177,7 @@ function Card({
       companyName: string;
       email: string;
       website: string | null;
+      brand: { logoSvg: string | null } | null;
     };
     brief: { artistName: string; trackUrl: string } | null;
   };
@@ -193,6 +195,7 @@ function Card({
       <Poster
         seed={posterSeed(call)}
         company={call.brandAccount.companyName}
+        logoSvg={call.brandAccount.brand?.logoSvg}
         headline={call.title}
         format={call.format}
         pay={payParts(call)}

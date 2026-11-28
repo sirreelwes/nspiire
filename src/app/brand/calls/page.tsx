@@ -21,7 +21,7 @@ export default async function BrandCallsPage() {
   const calls = await prisma.call.findMany({
     where: { brandAccountId: account.id },
     include: {
-      brandAccount: { select: { companyName: true } },
+      brandAccount: { select: { companyName: true, brand: { select: { logoSvg: true } } } },
       brief: { select: { artistName: true, trackUrl: true } },
       applications: { select: { status: true } },
     },
