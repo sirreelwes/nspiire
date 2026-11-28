@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogoMark } from "@/components/Logo";
+import { ConsoleHeader } from "@/components/BrandMark";
 import { SubmitButton } from "@/components/SubmitButton";
 import { OUTLINE, SOLID } from "@/components/Console";
 import { prisma } from "@/lib/prisma";
@@ -95,22 +95,20 @@ export default async function BrandHomePage(props: PageProps<"/brand">) {
   return (
     <main className="console flex-1">
       <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:py-12">
-        <header className="flex items-center gap-x-4 border-b border-[var(--line)] pb-5">
-          <Link href="/" aria-label="Nspiire home page" className="shrink-0">
-            <LogoMark size={30} />
-          </Link>
-          <span className="truncate font-display text-lg font-medium">
-            {account.companyName}
-          </span>
-          <form action={brandSignOut} className="ml-auto shrink-0">
-            <button
-              type="submit"
-              className="text-sm text-[var(--ink-soft)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
-            >
-              Sign out
-            </button>
-          </form>
-        </header>
+        <ConsoleHeader
+          name={account.companyName}
+          svg={account.brand?.logoSvg}
+          right={
+            <form action={brandSignOut}>
+              <button
+                type="submit"
+                className="text-sm text-[var(--ink-soft)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
+              >
+                Sign out
+              </button>
+            </form>
+          }
+        />
 
         {account.membership === "ACTIVE" ? (
           <>
