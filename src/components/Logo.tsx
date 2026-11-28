@@ -23,16 +23,32 @@ interface LogoProps {
   className?: string;
 }
 
+interface WordmarkProps extends LogoProps {
+  /**
+   * Letters set after the final E, in the same face and tracking — "D" makes
+   * the wordmark read NSPIIRED. The handle and the N are untouched.
+   */
+  suffix?: string;
+  /** What the mark is read as. Defaults to the product name. */
+  label?: string;
+}
+
 function cx(...parts: (string | false | undefined)[]) {
   return parts.filter(Boolean).join(" ");
 }
 
 /** The full wordmark: NSPIIRE with the handle over the II. */
-export function Logo({ size = 26, fluid, className }: LogoProps) {
+export function Logo({
+  size = 26,
+  fluid,
+  className,
+  suffix,
+  label = "Nspiire",
+}: WordmarkProps) {
   const word = (
     <span
       role="img"
-      aria-label="Nspiire"
+      aria-label={label}
       className={cx(styles.word, fluid && styles.fluid, className)}
       style={fluid ? undefined : { fontSize: `${size}px` }}
     >
@@ -49,6 +65,7 @@ export function Logo({ size = 26, fluid, className }: LogoProps) {
         II
       </span>
       RE
+      {suffix}
     </span>
   );
   return fluid ? <span className={styles.fluidWrap}>{word}</span> : word;
@@ -76,6 +93,30 @@ export function LogoMark({ size = 30, className }: LogoProps) {
           <path d="M122.5,0 A374.21,374.21 0 0 1 652.5,0" />
         </svg>
       </span>
+    </span>
+  );
+}
+
+/**
+ * Plain words set in the wordmark's type — Jost 400, 0.3em tracking, the
+ * logo's ink — for a line that should read as part of the lockup (the
+ * "CAMPAIGNS" under NSPIIRED) without pretending to be the mark itself.
+ */
+export function LogoType({
+  size = 26,
+  className,
+  children,
+}: {
+  size?: number;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span
+      className={cx(styles.word, className)}
+      style={{ fontSize: `${size}px` }}
+    >
+      {children}
     </span>
   );
 }
