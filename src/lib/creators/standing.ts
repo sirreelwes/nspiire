@@ -29,9 +29,9 @@ import type { Platform } from "@/lib/creators/onboarding";
 /**
  * The house line, per platform.
  *
- * TikTok sits five times higher than Instagram deliberately. The numbers are
+ * TikTok sits ten times higher than Instagram deliberately. The numbers are
  * not interchangeable between platforms — follows on TikTok are cheap and mean
- * less, so 5,000 there and 1,000 on Instagram are roughly the same amount of
+ * less, so 10,000 there and 1,000 on Instagram are roughly the same amount of
  * audience to a brand buying one post.
  *
  * The other six hold Instagram's line rather than no line at all: an ungated
@@ -40,7 +40,7 @@ import type { Platform } from "@/lib/creators/onboarding";
  * call reads this map, so the copy and the check move together.
  */
 export const FOLLOWER_FLOORS: Record<Platform, number> = {
-  TIKTOK: 5_000,
+  TIKTOK: 10_000,
   INSTAGRAM: 1_000,
   YOUTUBE: 1_000,
   X: 1_000,
@@ -225,7 +225,7 @@ export function bestAccount(socials: Audience[]): Audience | null {
  *   PAID  $9.99 a month, for a creator under the line. The full brief on every
  *         call they can see, and a raised hand on any call whose audience
  *         requirement they meet.
- *   PRO   5,000 on TikTok or 1,000 on Instagram. Free, everything Paid gets,
+ *   PRO   10,000 on TikTok or 1,000 on Instagram. Free, everything Paid gets,
  *         and the calls brands limit to qualified creators.
  *
  * The qualified-only calls are not a tier perk as such: a call limited to
@@ -593,7 +593,7 @@ export function qualifiedPlatforms(
   return [...out].sort((a, b) => order(a) - order(b));
 }
 
-/** "5,000 on TikTok or 1,000 on Instagram" — what a call is asking for. */
+/** "10,000 on TikTok or 1,000 on Instagram" — what a call is asking for. */
 export function requirementsLine(requirements: CallRequirements): string {
   const parts = (
     Object.entries(requirements.minFollowers) as [Platform, number][]
@@ -619,7 +619,7 @@ function order(platform: Platform): number {
 /** The house line as a sentence fragment, for marketing copy. */
 export const HOUSE_LINE = requirementsLine(HOUSE_REQUIREMENTS);
 
-/** "Nspiire is free with 5,000 on TikTok or 1,000 on Instagram." */
+/** "Nspiire is free with 10,000 on TikTok or 1,000 on Instagram." */
 export const FREE_WITH = `free with ${HOUSE_LINE}`;
 
 /* ------------------------------------------------------- who sees which call */

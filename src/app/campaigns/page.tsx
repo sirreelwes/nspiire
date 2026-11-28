@@ -56,8 +56,7 @@ function Memberships() {
         To answer this
       </p>
       <p className="mt-3 text-base leading-snug text-neutral-600 dark:text-neutral-300">
-        Joining is free. Three memberships, and your audience decides which one
-        is free for you.
+        Joining is free. Your audience decides which membership you are on.
       </p>
       <div className="mt-5">
         <TierList />
@@ -111,14 +110,12 @@ export default async function CampaignsPage() {
         </span>
       </h1>
       <p className="mx-auto mt-5 max-w-xl text-center text-lg leading-snug text-neutral-500">
-        Brands saying what they&apos;re looking for, what it pays, and how big
-        an audience they need. Tap one to see the brief.
+        What brands want, what it pays, the audience it needs. Tap one.
       </p>
 
       {calls.length === 0 ? (
         <p className="mt-10 text-lg leading-snug text-neutral-500">
-          Nothing open right now. Join and you&apos;ll see new calls the moment
-          they go out.
+          Nothing open right now. Join and you&apos;ll see the next one.
         </p>
       ) : (
         <ul className="mt-10 flex flex-col gap-8">

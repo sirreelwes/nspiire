@@ -58,15 +58,15 @@ const claimed = (
 
 /* ------------------------------------------------------------- the house line */
 
-test("the line is 5,000 on TikTok and 1,000 on Instagram", () => {
-  assert.equal(FOLLOWER_FLOORS.TIKTOK, 5_000);
+test("the line is 10,000 on TikTok and 1,000 on Instagram", () => {
+  assert.equal(FOLLOWER_FLOORS.TIKTOK, 10_000);
   assert.equal(FOLLOWER_FLOORS.INSTAGRAM, 1_000);
-  assert.equal(HOUSE_LINE, "5,000 on TikTok or 1,000 on Instagram");
+  assert.equal(HOUSE_LINE, "10,000 on TikTok or 1,000 on Instagram");
 });
 
 test("the floor is a floor, not a threshold above it", () => {
-  assert.equal(meetsFollowerFloor("TIKTOK", 4_999), false);
-  assert.equal(meetsFollowerFloor("TIKTOK", 5_000), true);
+  assert.equal(meetsFollowerFloor("TIKTOK", 9_999), false);
+  assert.equal(meetsFollowerFloor("TIKTOK", 10_000), true);
   assert.equal(meetsFollowerFloor("INSTAGRAM", 999), false);
   assert.equal(meetsFollowerFloor("INSTAGRAM", 1_000), true);
 });
@@ -144,8 +144,8 @@ test("a public call is seen by everyone, visitors included", () => {
 test("a qualified-only call is seen only by those who meet it", () => {
   const call = { visibility: "QUALIFIED", requirements: {} };
   assert.equal(canSeeCall(call, null), false);
-  assert.equal(canSeeCall(call, [on("TIKTOK", 4_999)]), false);
-  assert.equal(canSeeCall(call, [on("TIKTOK", 5_000)]), true);
+  assert.equal(canSeeCall(call, [on("TIKTOK", 9_999)]), false);
+  assert.equal(canSeeCall(call, [on("TIKTOK", 10_000)]), true);
   // The call's own numbers, not the house line.
   const lowered = {
     visibility: "QUALIFIED",
@@ -162,7 +162,7 @@ test("answering needs the full brief AND the audience — paying buys only the f
   const house = effectiveRequirements({});
   const small = [on("TIKTOK", 900)];
   assert.equal(canAnswer("PAID", house, small), false);
-  assert.equal(canAnswer("PRO", house, [on("TIKTOK", 6_000)]), true);
+  assert.equal(canAnswer("PRO", house, [on("TIKTOK", 12_000)]), true);
   const lowered = effectiveRequirements({ minFollowers: { TIKTOK: 500 } });
   assert.equal(canAnswer("PAID", lowered, small), true);
   assert.equal(canAnswer("FREE", lowered, small), false);
@@ -232,9 +232,9 @@ test("a brand can ask for less than the house line", () => {
 
 test("clearing one of the platforms a call asks about is enough", () => {
   const req = HOUSE_REQUIREMENTS;
-  assert.equal(meetsRequirements(req, [on("TIKTOK", 6_000)]), true);
+  assert.equal(meetsRequirements(req, [on("TIKTOK", 12_000)]), true);
   assert.equal(meetsRequirements(req, [on("TIKTOK", 2_000), on("INSTAGRAM", 1_000)]), true);
-  assert.deepEqual(shortfalls(req, [on("TIKTOK", 6_000)]), []);
+  assert.deepEqual(shortfalls(req, [on("TIKTOK", 12_000)]), []);
 });
 
 test("falling short says what was wanted and what they have", () => {
@@ -243,7 +243,7 @@ test("falling short says what was wanted and what they have", () => {
     on("INSTAGRAM", 100),
   ]);
   assert.deepEqual(short, [
-    { kind: "followers", platform: "TIKTOK", need: 5_000, have: 2_000 },
+    { kind: "followers", platform: "TIKTOK", need: 10_000, have: 2_000 },
     { kind: "followers", platform: "INSTAGRAM", need: 1_000, have: 100 },
   ]);
 });
@@ -251,7 +251,7 @@ test("falling short says what was wanted and what they have", () => {
 test("no account on the platform at all reads as nothing, not zero", () => {
   const short = shortfalls(HOUSE_REQUIREMENTS, [on("YOUTUBE", 400_000)]);
   assert.deepEqual(short, [
-    { kind: "followers", platform: "TIKTOK", need: 5_000, have: null },
+    { kind: "followers", platform: "TIKTOK", need: 10_000, have: null },
     { kind: "followers", platform: "INSTAGRAM", need: 1_000, have: null },
   ]);
 });
@@ -420,7 +420,7 @@ test("over the bar on their own figures is an unread account, not a shortfall", 
   assert.equal(meetsRequirements(HOUSE_REQUIREMENTS, socials), false);
   const short = shortfalls(HOUSE_REQUIREMENTS, socials);
   assert.deepEqual(short, [
-    { kind: "unchecked", platform: "TIKTOK", need: 5_000, claimed: 80_000 },
+    { kind: "unchecked", platform: "TIKTOK", need: 10_000, claimed: 80_000 },
     { kind: "followers", platform: "INSTAGRAM", need: 1_000, have: null },
   ]);
 
@@ -477,8 +477,8 @@ test("the views route counts a sample, never a hand entry", () => {
 test("a call asking for nothing still asks for the house line, checked", () => {
   // The default path, in the state every creator signs up in.
   const req = effectiveRequirements(null);
-  assert.equal(meetsRequirements(req, [claimed("TIKTOK", 5_000)]), false);
-  assert.equal(meetsRequirements(req, [on("TIKTOK", 5_000)]), true);
+  assert.equal(meetsRequirements(req, [claimed("TIKTOK", 10_000)]), false);
+  assert.equal(meetsRequirements(req, [on("TIKTOK", 10_000)]), true);
 });
 
 /* ------------------------------------------------- which platform, not just whether */

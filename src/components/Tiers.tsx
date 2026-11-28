@@ -15,17 +15,17 @@ export const TIERS: { tier: Tier; price: string; body: string }[] = [
   {
     tier: "FREE",
     price: "Free",
-    body: "Browse every public campaign call — what it pays, the audience it needs and the headline of the brief.",
+    body: "Every public call — what it pays and the audience it needs.",
   },
   {
     tier: "PAID",
     price: `${membershipPrice()} a month`,
-    body: "The full brief on every call: deliverables, lookbook, dates and spots — and a raised hand on any call your audience qualifies for.",
+    body: "The full brief, and a raised hand on any call you qualify for.",
   },
   {
     tier: "PRO",
     price: "Free",
-    body: `For creators with ${HOUSE_LINE}. Everything in Paid, plus the calls brands keep for qualified creators only.`,
+    body: `Free with ${HOUSE_LINE}. Everything in Paid, plus qualified-only calls.`,
   },
 ];
 

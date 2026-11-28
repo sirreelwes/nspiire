@@ -25,7 +25,7 @@ import type { Platform } from "@/lib/creators/onboarding";
 export const dynamic = "force-dynamic";
 
 /**
- * "5,000 on TikTok" — one platform's bar, for a card that is about one
+ * "10,000 on TikTok" — one platform's bar, for a card that is about one
  * platform. requirementsLine() says the whole sentence, every route at once,
  * which on a TikTok card would offer an Instagram way in that this card is
  * not selling.
