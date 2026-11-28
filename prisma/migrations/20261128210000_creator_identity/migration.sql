@@ -10,12 +10,21 @@
 -- so a deploy that runs ahead of the code is inert — and code that runs ahead
 -- of the deploy is the only failure mode, which is why this goes first.
 
-ALTER TABLE "SocialAccount" ADD COLUMN "verifiedAt" TIMESTAMP(3);
-ALTER TABLE "SocialAccount" ADD COLUMN "verifiedHandle" TEXT;
+-- IF NOT EXISTS on every line, and the backfill guarded below, so this file
+-- can be run twice without failing.
+--
+-- Not belt-and-braces. The deploy path for this database applies schema by
+-- hand ahead of the push, which leaves _prisma_migrations with no row for a
+-- migration whose columns are already there — and the next `migrate deploy`
+-- then tries to apply it afresh. scripts/ensure-schema.cjs was written
+-- because that exact sequence failed half-applied and blocked every deploy
+-- after it. A migration that survives being run again is the cheap way out.
+ALTER TABLE "SocialAccount" ADD COLUMN IF NOT EXISTS "verifiedAt" TIMESTAMP(3);
+ALTER TABLE "SocialAccount" ADD COLUMN IF NOT EXISTS "verifiedHandle" TEXT;
 
-ALTER TABLE "Creator" ADD COLUMN "identityVouchedAt" TIMESTAMP(3);
-ALTER TABLE "Creator" ADD COLUMN "identityVouchedBy" TEXT;
-ALTER TABLE "Creator" ADD COLUMN "identityVouchedNote" TEXT;
+ALTER TABLE "Creator" ADD COLUMN IF NOT EXISTS "identityVouchedAt" TIMESTAMP(3);
+ALTER TABLE "Creator" ADD COLUMN IF NOT EXISTS "identityVouchedBy" TEXT;
+ALTER TABLE "Creator" ADD COLUMN IF NOT EXISTS "identityVouchedNote" TEXT;
 
 -- NOTHING is backfilled onto SocialAccount.
 --
@@ -36,8 +45,14 @@ ALTER TABLE "Creator" ADD COLUMN "identityVouchedNote" TEXT;
 -- was written to close. There are few enough of them to go through by hand,
 -- which is the work this migration is deliberately not doing for whoever reads
 -- the console next.
+-- The note is the guard, not the timestamp. withdrawCreatorVouch() clears
+-- identityVouchedAt and identityVouchedBy but deliberately KEEPS the note, so
+-- a creator whose vouch was withdrawn still has one — and testing the note is
+-- what stops a second run of this file quietly handing back a vouch somebody
+-- took away on purpose.
 UPDATE "Creator"
 SET "identityVouchedAt" = NOW(),
     "identityVouchedBy" = 'migration:20261128210000',
     "identityVouchedNote" = 'Onboarded by hand, before platform proof existed.'
-WHERE "appliedAt" IS NULL;
+WHERE "appliedAt" IS NULL
+  AND "identityVouchedNote" IS NULL;
