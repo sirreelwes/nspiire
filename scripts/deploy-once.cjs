@@ -19,8 +19,9 @@
  *      pink rather than a generated wash. Taken from their own site
  *      (--color-header-link #ee8284, their most-used colour). The automatic
  *      clamp in lib/brands/palette.ts turned it brick red — the same red as
- *      Peppermayo — so this is their hue deepened by hand only as far as
- *      white type on it needs, and checked against the other brands' tiles.
+ *      Peppermayo — so this is their hue set by hand: a bright pink, deepened
+ *      only as far as white type needs (3.4:1 at the light end, the same as
+ *      the first hand-picked pink it replaces, #d0697f, which read dusty).
  *
  * Never fails the build: a demo must not block a deploy. Problems are logged.
  */
@@ -154,13 +155,17 @@ async function pinkPalmPuffColour(prisma) {
     select: { id: true, themeFrom: true },
   });
   if (!brand) return console.log("[deploy-once] no Pink Palm Puff brand row — skipped colour");
-  if (brand.themeFrom) return console.log("[deploy-once] Pink Palm Puff colour already stored");
+  // Overwrites only nothing, or the earlier hand-picked pink this replaces —
+  // never a colour somebody else has since stored.
+  if (brand.themeFrom && brand.themeFrom !== "#d0697f") {
+    return console.log("[deploy-once] Pink Palm Puff colour already stored");
+  }
   await prisma.brand.update({
     where: { id: brand.id },
     data: {
-      themeFrom: "#d0697f",
-      themeTo: "#6e2639",
-      themeWash: "#f6e3e8",
+      themeFrom: "#e8578c",
+      themeTo: "#8f1f50",
+      themeWash: "#fbe4ee",
       themeSource: "--color-header-link #ee8284 (deepened by hand for white type)",
       themeFetchedAt: new Date(),
     },

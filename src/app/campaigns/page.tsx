@@ -55,19 +55,27 @@ export default async function CampaignsPage() {
       </header>
 
       {/* The heading is the logo, extended: the real NSPIIRE lockup with a
-          D set after it in the same type, and CAMPAIGNS beneath in the
-          wordmark's face and tracking. Read out as one phrase. The padding
-          reserves room for the arch, which sits above the cap line. */}
+          D set after it in the same type, and CAMPAIGNS in the wordmark's
+          face and tracking. Read out as one phrase. Centred: on a phone as
+          two lines (one line would need type too small to read as the
+          mark), from sm up as one line with both words the same size. The
+          lockup's own 0.3em padding-left balances its trailing tracking, so
+          centring the boxes centres the ink. The top padding reserves room
+          for the arch, which sits above the cap line. */}
       <h1
         aria-label="Nspiired Campaigns"
-        className="flex flex-col items-start gap-y-2 pt-3 uppercase"
+        className="flex flex-col items-center gap-y-2 pt-3 text-center uppercase"
       >
-        <Logo size={38} suffix="D" label="Nspiired" className="-ml-[0.3em]" />
-        <LogoType size={20} className="-ml-[0.3em]">
-          Campaigns
-        </LogoType>
+        <span aria-hidden="true" className="flex flex-col items-center gap-y-2 sm:hidden">
+          <Logo size={38} suffix="D" label="Nspiired" />
+          <LogoType size={20}>Campaigns</LogoType>
+        </span>
+        <span aria-hidden="true" className="hidden items-baseline sm:flex">
+          <Logo size={30} suffix="D" label="Nspiired" />
+          <LogoType size={30}>Campaigns</LogoType>
+        </span>
       </h1>
-      <p className="mt-4 max-w-xl text-lg leading-snug text-neutral-500">
+      <p className="mx-auto mt-5 max-w-xl text-center text-lg leading-snug text-neutral-500">
         Brands saying what they&apos;re looking for, what it pays, and how big
         an audience they need. Tap one to see the brief.
       </p>
