@@ -50,12 +50,48 @@ const PPP = {
   },
 };
 
+/**
+ * Starts from the brand ACCOUNTS, because that is what a poster reads
+ * (call.brandAccount.brand.logoSvg): an account that was never linked to a
+ * Brand row shows no mark however many Brand rows have one. So every
+ * Peppermayo account is linked to a Peppermayo Brand (matched without regard
+ * to case, created if there is none), and that Brand gets the mark if it has
+ * none. A mark someone already stored is left alone.
+ */
 async function peppermayoWordmark(prisma) {
-  const brand = await prisma.brand.findUnique({
-    where: { name: "Peppermayo" },
-    select: { id: true, logoSvg: true },
+  const accounts = await prisma.brandAccount.findMany({
+    where: { companyName: { equals: "Peppermayo", mode: "insensitive" } },
+    select: { id: true, brandId: true },
   });
-  if (!brand) return console.log("[deploy-once] no Peppermayo brand row — skipped logo");
+  let brand =
+    (accounts.find((a) => a.brandId) &&
+      (await prisma.brand.findUnique({
+        where: { id: accounts.find((a) => a.brandId).brandId },
+        select: { id: true, logoSvg: true },
+      }))) ||
+    (await prisma.brand.findFirst({
+      where: { name: { equals: "Peppermayo", mode: "insensitive" } },
+      select: { id: true, logoSvg: true },
+    }));
+  if (!brand) {
+    brand = await prisma.brand.create({
+      data: { name: "Peppermayo", website: "https://www.peppermayo.com", category: "Women's fashion" },
+      select: { id: true, logoSvg: true },
+    });
+    console.log("[deploy-once] created Peppermayo brand row");
+  }
+
+  const unlinked = accounts.filter((a) => a.brandId !== brand.id).map((a) => a.id);
+  if (unlinked.length > 0) {
+    await prisma.brandAccount.updateMany({
+      where: { id: { in: unlinked }, brandId: null },
+      data: { brandId: brand.id },
+    });
+  }
+  console.log(
+    `[deploy-once] Peppermayo: ${accounts.length} account(s), ${unlinked.length} not on brand ${brand.id}`,
+  );
+
   if (brand.logoSvg) return console.log("[deploy-once] Peppermayo logo already stored");
   const svg = fs.readFileSync(path.join(__dirname, "seed-data", "peppermayo-wordmark.svg"), "utf8");
   await prisma.brand.update({
