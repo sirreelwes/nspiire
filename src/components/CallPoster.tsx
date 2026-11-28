@@ -264,6 +264,7 @@ export function CallCard({
   qualifiedOnly,
   platform,
   pay: payOverride,
+  children,
 }: {
   call: CallCardData;
   href: string;
@@ -290,6 +291,17 @@ export function CallCard({
    * cannot be collapsed into "no override given".
    */
   pay?: { amount: string; unit: string | null } | null;
+  /**
+   * Anything to say at the foot of a card that has been opened — today, the
+   * memberships, on the public feed.
+   *
+   * Only in the expanded half, and that is the whole point of the slot. A
+   * stranger scrolling the public page is reading campaigns; a block of
+   * membership cards under the list answers a question they have not asked
+   * yet, and reads as the price of looking. Opening a card IS the question —
+   * it is the moment somebody wants the brief — so the answer waits there.
+   */
+  children?: React.ReactNode;
 }) {
   const pay = payOverride !== undefined ? payOverride : payParts(call);
   // With the Pays / Followers row below, the pay is already said in words;
@@ -413,6 +425,8 @@ export function CallCard({
           <Link href={href} className={arch("primary", "md", "mt-6")}>
             See the call
           </Link>
+
+          {children}
         </div>
       </details>
     </li>

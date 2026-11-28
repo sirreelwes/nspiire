@@ -35,6 +35,37 @@ export const metadata = {
  * opens /campaigns/[id], which is the join prompt. A signed-in member is sent
  * to their own feed instead, which shows them what their membership can see.
  */
+/**
+ * The memberships, said inside a card the reader has just opened.
+ *
+ * Same <TierList/> the membership page uses, so the three are described once
+ * in the product and not paraphrased per surface. What is around it is the
+ * part that only makes sense here: somebody who just opened a campaign is
+ * asking what it would take to answer this one, and that is the question the
+ * three memberships are the answer to.
+ */
+function Memberships() {
+  return (
+    <section className="mt-7 border-t border-neutral-200 pt-6 dark:border-neutral-800">
+      <p className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-[var(--logo-accent)]">
+        <span
+          aria-hidden="true"
+          className="h-px w-6 shrink-0"
+          style={{ background: "var(--logo-accent)" }}
+        />
+        To answer this
+      </p>
+      <p className="mt-3 text-base leading-snug text-neutral-600 dark:text-neutral-300">
+        Joining is free. Three memberships, and your audience decides which one
+        is free for you.
+      </p>
+      <div className="mt-5">
+        <TierList />
+      </div>
+    </section>
+  );
+}
+
 export default async function CampaignsPage() {
   if (await optionalCreator()) redirect("/creator/calls");
 
@@ -46,11 +77,15 @@ export default async function CampaignsPage() {
         <Link href="/" aria-label="Nspiire home page" className="shrink-0">
           <LogoMark size={34} />
         </Link>
+        {/* Both halves, because the page is public and most people reading
+            it have no account yet — "Sign in" alone is a door marked for the
+            few who have already been through it. /creator/login carries the
+            way to join, so one link can honestly say both. */}
         <Link
           href="/creator/login"
           className="text-base underline underline-offset-4"
         >
-          Sign in
+          Sign Up/In
         </Link>
       </header>
 
@@ -96,22 +131,20 @@ export default async function CampaignsPage() {
               requirement={requirementsLine(
                 effectiveRequirements(call.requirements),
               )}
-            />
+            >
+              <Memberships />
+            </CallCard>
           ))}
         </ul>
       )}
 
+      {/* What is left at the foot is the door, not the price list. The
+          memberships used to sit here under the whole feed, which put the
+          cost of joining in front of somebody who had not yet found a
+          campaign worth joining for. They now open with the card — see
+          <Memberships/> above. */}
       <section className="mt-16 border-t border-neutral-200 pt-10 dark:border-neutral-800">
-        <h2 className="font-display text-2xl font-medium tracking-tight">
-          Joining is free
-        </h2>
-        <p className="mt-2 text-base leading-snug text-neutral-500">
-          Three memberships. Your audience decides which one is free for you.
-        </p>
-        <div className="mt-6">
-          <TierList />
-        </div>
-        <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <Link href="/creator/apply" className={arch("primary", "md")}>
             Join Nspiire
           </Link>
