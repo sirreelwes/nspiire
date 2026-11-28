@@ -192,7 +192,7 @@ function Card({
       <Poster
         seed={posterSeed(call)}
         company={call.brandAccount.companyName}
-        vibe={call.vibe}
+        overline={call.vibe}
         format={call.format}
         pay={payParts(call)}
       />

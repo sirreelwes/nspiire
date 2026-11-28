@@ -44,7 +44,8 @@ export type CallCardData = {
 export function Poster({
   seed,
   company,
-  vibe,
+  headline,
+  overline,
   format,
   pay,
   tall,
@@ -52,7 +53,17 @@ export function Poster({
 }: {
   seed: string;
   company: string;
-  vibe?: string | null;
+  /**
+   * The campaign's own name, and the largest type on the poster. This used
+   * to be the "three words for the feeling" line, with the name set small
+   * underneath -- which meant a poster whose biggest words were "balmy,
+   * backlit, nearly midnight" and no sign of what the campaign was called.
+   * A creator scanning a feed is looking for the thing, not the mood.
+   */
+  headline?: string | null;
+  /** The feeling, if the brand gave one. Art direction, so it sits above the
+   *  name at caption size rather than standing in for it. */
+  overline?: string | null;
   format?: string | null;
   /**
    * What it pays, from `payParts()` — the amount and its unit kept apart so
@@ -128,13 +139,18 @@ export function Poster({
       </div>
 
       <div className="relative z-10">
-        {vibe && (
+        {overline && (
+          <p className="mb-2 text-[0.6875rem] uppercase tracking-[0.18em] text-white/70 sm:text-xs">
+            {overline}
+          </p>
+        )}
+        {headline && (
           <p
             className={`font-display font-medium leading-[1.1] tracking-tight text-white ${
               tall ? "text-3xl sm:text-5xl" : "text-2xl sm:text-3xl"
             }`}
           >
-            {vibe}
+            {headline}
           </p>
         )}
         {format && (
@@ -181,12 +197,6 @@ export function CallCard({
   const spots = spotsLine(call.spots, chosenCount);
   const closes = closesIn(call.closesAt);
 
-  // The poster always carries a line of type. A brand that skipped the vibe
-  // field gets its headline up there instead of a half-empty wash — and then
-  // the headline is not repeated underneath, because a card that says the
-  // same sentence twice reads as a bug.
-  const overline = call.vibe || call.title;
-
   return (
     <li className="group">
       <Link
@@ -196,7 +206,8 @@ export function CallCard({
         <Poster
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
-          vibe={overline}
+          headline={call.title}
+          overline={call.vibe}
           format={call.format}
           pay={payParts(call)}
         />
@@ -217,13 +228,9 @@ export function CallCard({
             </p>
           )}
 
-          {call.vibe && (
-            <h3 className="font-display text-2xl font-medium leading-snug tracking-tight sm:text-3xl">
-              {call.title}
-            </h3>
-          )}
-
-          <p className="mt-2 text-base leading-snug text-neutral-600 dark:text-neutral-300">
+          {/* The name is on the poster now, so the body is what they are
+              actually asking for rather than the title a second time. */}
+          <p className="text-base leading-snug text-neutral-600 dark:text-neutral-300">
             {call.looking}
           </p>
 

@@ -98,7 +98,10 @@ const ACCOUNT = {
 // summer is starting, and New Year's Eve is the biggest dress night of their
 // year. A call written now closes in time to cast it before the posting window.
 const CALL = {
-  title: "Midnight Rituals: the hour before midnight, twelve times over",
+  // The name of the campaign, not a line about it. A brand says "the NYE
+  // edit" to its own team, and that is what belongs at poster size; the
+  // writing goes in `looking`, where a creator reads it.
+  title: "New Year's Eve Edit",
   vibe: "balmy, backlit, nearly midnight",
   looking:
     "Girls who get ready with the mirror light on and the music up. Australia and the US, summer-dressed. We want the hour before — the zip, the earrings, the last look in the hallway — not the party. Happy on camera without a script, and genuinely dressed up on New Year's Eve anyway. We are casting wide on purpose: if you are small and your videos are going further than your following, put your hand up.",

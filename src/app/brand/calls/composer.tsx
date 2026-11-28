@@ -132,39 +132,32 @@ export function CallComposer({
         <Poster
           seed={posterSeed({ brandAccountId, title: headline })}
           company={companyName}
-          vibe={vibe.trim() || headline || null}
+          headline={headline || "Your campaign name goes here"}
+          overline={vibe.trim() || null}
           format={format}
           pay={pay}
         />
-        <div className="px-6 py-6 sm:px-8">
-          <p
-            className={`font-display text-2xl font-medium leading-snug tracking-tight sm:text-3xl ${
-              vibe.trim() && headline
-                ? ""
-                : "text-[var(--ink-faint)]"
-            }`}
-          >
-            {/* Mirrors CallCard: the vibe owns the poster, and the headline
-                sits underneath only when there is a vibe above it. */}
-            {vibe.trim()
-              ? headline || "Your headline goes here"
-              : "Your headline goes on the poster"}
-          </p>
-        </div>
       </div>
 
       <div className="mt-10 flex flex-col gap-7">
         <label className="flex flex-col gap-2">
-          <span className={label}>What are you making</span>
+          <span className={label}>What you&apos;re calling it</span>
           <input
             name="title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            maxLength={160}
+            // A name, not a sentence. The old field asked "what are you
+            // making" and showed a sentence as the example, so it got
+            // sentences -- and a sentence set at poster size is a paragraph.
+            maxLength={70}
             required
-            placeholder="Three faces for a spring skincare drop"
+            placeholder="New Release Snow Edit"
             className={`${field} font-display text-xl sm:text-2xl`}
           />
+          <span className="text-sm text-[var(--ink-soft)]">
+            The name of the campaign, the way you would say it internally —
+            this is the biggest thing on the poster.
+          </span>
         </label>
 
         <label className="flex flex-col gap-2">
@@ -178,8 +171,8 @@ export function CallComposer({
             className={field}
           />
           <span className="text-sm text-[var(--ink-soft)]">
-            This is the line on the poster. It is the only thing most creators
-            will read before deciding to open it.
+            Optional, and small — it sits above the name as art direction, not
+            instead of it.
           </span>
         </label>
 
