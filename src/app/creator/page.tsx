@@ -272,16 +272,18 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
   });
 
   // Back from the TikTok round trip, which is a redirect and not a form, so
-  // it says its piece here. One of three words and never TikTok's own error
+  // it says its piece here. One of four words and never TikTok's own error
   // string — see back() in api/tiktok/callback/route.ts.
   const tiktokAside =
     tiktok === "connected"
       ? "Connected. Your followers and your last posts now come straight from TikTok — that is the number every call counts."
-      : tiktok === "failed"
-        ? "TikTok didn't finish that. Nothing on your account changed, and you can start it again whenever you like."
-        : tiktok === "off"
-          ? "TikTok connections aren't switched on at this end yet. Your numbers stand as they are until they can be checked, and that is on Nspiire rather than you."
-          : null;
+      : tiktok === "mismatch"
+        ? "Connected — but that account isn't the handle on your profile, so the handle still isn't proven. If the handle here is a typo, connect the right account or tell us and we'll fix it. Brands only see an account the platform has confirmed."
+        : tiktok === "failed"
+          ? "TikTok didn't finish that. Nothing on your account changed, and you can start it again whenever you like."
+          : tiktok === "off"
+            ? "TikTok connections aren't switched on at this end yet. Your numbers stand as they are until they can be checked, and that is on Nspiire rather than you."
+            : null;
 
   const aside =
     tiktokAside ??

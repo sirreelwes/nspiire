@@ -108,6 +108,35 @@ model Creator {
   /// checkout writes it yet — an operator sets it by hand. See BILLING_OPEN.
   membershipPaidUntil DateTime?
 
+  /// --- Identity ---
+  ///
+  /// An operator saying "I have satisfied myself that this is the person they
+  /// say they are", by whatever was available — a video call, a DM from the
+  /// account itself, a manager already known to us.
+  ///
+  /// It exists because platform proof cannot reach everybody. TikTok is the
+  /// one platform connected, so an Instagram-only creator has no round trip to
+  /// make, and refusing to pay them would be exactly the "product that cannot
+  /// pay people" that releaseVerdict's own comment warns against. The vouch is
+  /// the way a person can be let through without the gate being soft.
+  ///
+  /// It is deliberately NOT the same column as a proven account, and the two
+  /// never collapse into one `verified` flag. Every surface that releases money
+  /// on a vouch says it was a vouch: "somebody looked and was satisfied" and
+  /// "the platform confirmed it" are different facts, and a console that
+  /// conflates them is one nobody can audit afterwards. Same reasoning as
+  /// Funding.offPlatform.
+  identityVouchedAt   DateTime?
+  /// Who vouched. "operator" today, because the console gate is one shared
+  /// password with no per-person session — the same reason decidedBy on the
+  /// membership columns says "operator". It is a column rather than a boolean
+  /// so that the day the gate knows which operator is signed in, this records
+  /// it without a migration.
+  identityVouchedBy   String?
+  /// How they satisfied themselves. Free text, shown in the console beside the
+  /// release button, because the next operator needs to weigh it.
+  identityVouchedNote String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -135,6 +164,32 @@ model SocialAccount {
   refreshToken   String?
   tokenExpiresAt DateTime?
   scopes         String[]  @default([])
+
+  /// --- Is this account actually theirs? ---
+  ///
+  /// `handle` above is a CLAIM. It is typed into a form — at /creator/apply by
+  /// a stranger, or into the console by an operator — and nothing about it was
+  /// ever checked against the platform. Someone who types a well-known handle
+  /// gets a row that reads exactly like the real one, which is how a brand
+  /// ends up funding an audience the person in front of them does not have.
+  ///
+  /// These two columns are the difference between the claim and the fact. They
+  /// are written in ONE place — linkConnection() and syncAccount() in
+  /// lib/tiktok/sync.ts — and only from an OAuth round trip that came back
+  /// carrying the @username of the account that authorized it. No form sets
+  /// them and no operator action does: an operator satisfied by other means
+  /// vouches for the PERSON on Creator instead, which is a different fact and
+  /// is recorded as one.
+  ///
+  /// verifiedHandle is kept BESIDE `handle` rather than written over it. They
+  /// answer different questions — what the creator calls this account, and
+  /// what the platform said its name was — and a proof whose name no longer
+  /// matches the claim is the single most interesting row in the table. It is
+  /// something to show, not something to resolve. accountIsProven() in
+  /// lib/tiktok/identity.ts is the only reader that decides money on it, and
+  /// it requires the two to agree.
+  verifiedAt     DateTime?
+  verifiedHandle String?
 
   @@unique([platform, handle])
   @@index([creatorId])

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ConsoleNav } from "@/components/ConsoleNav";
 import { requireOperator } from "@/lib/auth/operator";
 import { notFound } from "next/navigation";
@@ -42,6 +43,7 @@ import {
 } from "@/lib/money/funding";
 import { stripeConfigured, stripeTestMode } from "@/lib/money/stripe";
 import { readVerification } from "@/lib/content/verify";
+import { creatorIdentity } from "@/lib/tiktok/identity";
 import { SubmitButton } from "@/components/SubmitButton";
 import {
   Crumb,
@@ -67,7 +69,9 @@ async function load(id: string) {
       where: { id },
       include: {
         brand: true,
-        creator: true,
+        // `include: { creator: true }` brings the columns but not the
+        // relation, and the identity question is answered by the socials.
+        creator: { include: { socials: true } },
         fundings: { orderBy: { createdAt: "desc" } },
         submissions: { orderBy: { version: "asc" } },
         transitions: { orderBy: { createdAt: "desc" }, take: 100 },
@@ -115,10 +119,12 @@ export default async function DealPage(props: PageProps<"/deals/[id]">) {
   const live = openFunding(deal.fundings);
   const accepted = deal.submissions.filter((s) => s.status === "ACCEPTED");
   const postedCut = accepted.find((s) => s.postedUrl) ?? accepted[0] ?? null;
+  const who = creatorIdentity(deal.creator);
   const verdict = releaseVerdict({
     accepted: accepted.length > 0,
     postedUrl: postedCut?.postedUrl ?? null,
     verification: readVerification(postedCut?.verification),
+    identity: who,
   });
   const killEarned = killFeeEarned(deal.submissions);
 
@@ -192,6 +198,8 @@ export default async function DealPage(props: PageProps<"/deals/[id]">) {
             terms={terms}
             creatorName={deal.creator.name}
             payoutsReady={Boolean(deal.creator.stripeAccountId && deal.creator.payoutsEnabled)}
+            identity={who}
+            creatorId={deal.creator.id}
             termsCurrent={termsApprovalIsCurrent(deal)}
             verdict={verdict}
             killEarned={killEarned}
@@ -463,6 +471,8 @@ function DealMoney({
   terms,
   creatorName,
   payoutsReady,
+  identity,
+  creatorId,
   termsCurrent,
   verdict,
   killEarned,
@@ -495,6 +505,8 @@ function DealMoney({
   terms: { amountCents: number | null; currency: string };
   creatorName: string;
   payoutsReady: boolean;
+  identity: { proven: boolean; vouched: boolean };
+  creatorId: string;
   termsCurrent: boolean;
   verdict: ReleaseVerdict;
   killEarned: boolean;
@@ -602,6 +614,19 @@ function DealMoney({
             </div>
           )}
 
+          {!identity.proven && !identity.vouched && (
+            <p className="mt-4 border-t border-neutral-200 pt-4 text-sm text-neutral-600 dark:border-neutral-800 dark:text-neutral-300">
+              Nobody has established that {creatorName} is the creator this
+              brand bought: no connected account proves their handle, and no
+              operator has vouched for them. This money cannot be released
+              until one of those is true.{" "}
+              <Link href={`/creators/${creatorId}`} className="underline">
+                Their page
+              </Link>{" "}
+              is where to do either.
+            </p>
+          )}
+
           {live.status === "FUNDED" && (
             <div className="mt-4 flex flex-col gap-5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
               <div>
@@ -616,6 +641,9 @@ function DealMoney({
                     Nothing is proving the post exists. Releasing is your
                     judgement, not the system&apos;s.
                   </p>
+                )}
+                {verdict.allow && verdict.caveat && (
+                  <p className={hint}>{verdict.caveat}</p>
                 )}
                 {!payoutsReady && !live.offPlatform && (
                   <p className={hint}>

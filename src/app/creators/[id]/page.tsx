@@ -23,7 +23,10 @@ import {
   inviteCreator,
   rejectOpportunity,
   saveManualMetrics,
+  vouchForCreator,
+  withdrawCreatorVouch,
 } from "@/app/creators/actions";
+import { accountIsProven, creatorIdentity } from "@/lib/tiktok/identity";
 import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +44,7 @@ export default async function CreatorPage(props: PageProps<"/creators/[id]">) {
   await requireOperator();
 
   const { id } = await props.params;
-  const { error, connected, invite } = await props.searchParams;
+  const { error, connected, invite, mismatch, claimed } = await props.searchParams;
   const inviteUrl =
     typeof invite === "string" && invite ? await inviteUrlFor(invite) : null;
 
@@ -66,7 +69,15 @@ export default async function CreatorPage(props: PageProps<"/creators/[id]">) {
   if (!creator) notFound();
 
   const guardrails = parseGuardrails(creator.guardrails);
-  const primary = creator.socials[0];
+  const who = creatorIdentity(creator);
+  // Proven accounts first. A connection whose @username did not match the
+  // typed handle leaves the creator holding two rows — the claim and the
+  // account that actually authorized — and this page renders socials[0]
+  // everywhere, so the order decides which one the operator is shown.
+  const socials = [...creator.socials].sort(
+    (a, b) => Number(accountIsProven(b)) - Number(accountIsProven(a)),
+  );
+  const primary = socials[0];
   // Onboarding writes followerCount to its own column and leaves metrics empty,
   // so fall back to the column rather than showing a dash for a number we have.
   const stored = parseMetrics(primary?.metrics);
@@ -103,8 +114,97 @@ export default async function CreatorPage(props: PageProps<"/creators/[id]">) {
           TikTok connected — metrics synced.
         </p>
       )}
+      {typeof mismatch === "string" && (
+        <p className="mt-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+          Connected {mismatch}, which is not{" "}
+          {typeof claimed === "string" ? claimed : "the handle on this row"}.
+          Both accounts are listed below; nothing was overwritten. Worth
+          finding out which one this person actually has before any money
+          moves.
+        </p>
+      )}
 
       <div className="mt-10 flex flex-col gap-12">
+        <Section title="Identity">
+          <p className="text-sm text-neutral-600 dark:text-neutral-300">
+            {who.proven
+              ? "A connected account proves this handle: the @username TikTok returned for the account that authorized matches what this creator claims."
+              : who.vouched
+                ? "No connected account proves this handle. An operator vouched for them instead, and every release says so."
+                : "Nothing establishes who this is. The handle below is what somebody typed, and no account has confirmed it. Money cannot be released."}
+          </p>
+
+          <ul className="mt-4 flex flex-col gap-2">
+            {socials.map((a) => (
+              <li key={a.id} className="text-sm">
+                <span className="font-medium">@{a.handle}</span>{" "}
+                <span className="text-neutral-500">
+                  on {a.platform.toLowerCase()} —{" "}
+                  {accountIsProven(a) ? (
+                    <span className="text-emerald-700 dark:text-emerald-500">
+                      proven by the platform
+                    </span>
+                  ) : a.verifiedHandle ? (
+                    <strong className="font-medium text-amber-700 dark:text-amber-500">
+                      the account that authorized is @{a.verifiedHandle}, not
+                      this one
+                    </strong>
+                  ) : (
+                    "a claim, never checked"
+                  )}
+                </span>
+              </li>
+            ))}
+            {socials.length === 0 && (
+              <li className="text-sm text-neutral-500">No accounts on this creator.</li>
+            )}
+          </ul>
+
+          {creator.identityVouchedAt ? (
+            <div className="mt-6 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+              <p className="text-sm text-neutral-600 dark:text-neutral-300">
+                Vouched on{" "}
+                {creator.identityVouchedAt.toISOString().slice(0, 10)} by{" "}
+                {creator.identityVouchedBy ?? "an operator"}:{" "}
+                “{creator.identityVouchedNote ?? "no note"}”
+              </p>
+              <form action={withdrawCreatorVouch} className="mt-3">
+                <input type="hidden" name="creatorId" value={creator.id} />
+                <button type="submit" className={ghostBtn}>
+                  Withdraw the vouch
+                </button>
+              </form>
+            </div>
+          ) : (
+            <form
+              action={vouchForCreator}
+              className="mt-6 flex flex-col gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800"
+            >
+              <input type="hidden" name="creatorId" value={creator.id} />
+              <label className={label} htmlFor="vouch-note">
+                Vouch for this person
+              </label>
+              <input
+                id="vouch-note"
+                name="note"
+                className={field}
+                placeholder="How did you satisfy yourself? A video call, a DM from the account…"
+                maxLength={500}
+              />
+              <p className={hint}>
+                Only for a creator who cannot prove it through the platform —
+                no TikTok to connect, or a handle on a platform nobody has
+                integrated. The connect button is better evidence and is the
+                first thing to try. Releases made on a vouch are labelled as
+                such on the deal.
+              </p>
+              <button type="submit" className={primaryBtn}>
+                Vouch
+              </button>
+            </form>
+          )}
+        </Section>
+
         <Section title="Audience">
           {primary ? (
             <>

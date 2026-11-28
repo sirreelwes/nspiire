@@ -454,14 +454,27 @@ test("the money formatter keeps the trailing cent", () => {
 
 /* -------------------------------------------------------- release judgement */
 
+/** Identity settled, so these tests are about the POST. The identity gate has
+ *  its own tests below. */
+const PROVEN = { proven: true, vouched: false };
+
 test("releaseVerdict: nothing is payable before acceptance and a posted link", () => {
   assert.equal(
-    releaseVerdict({ accepted: false, postedUrl: "https://x", verification: null })
-      .allow,
+    releaseVerdict({
+      accepted: false,
+      postedUrl: "https://x",
+      verification: null,
+      identity: PROVEN,
+    }).allow,
     false,
   );
   assert.equal(
-    releaseVerdict({ accepted: true, postedUrl: null, verification: null }).allow,
+    releaseVerdict({
+      accepted: true,
+      postedUrl: null,
+      verification: null,
+      identity: PROVEN,
+    }).allow,
     false,
   );
 });
@@ -471,6 +484,7 @@ test("releaseVerdict: a confirmed post is routine", () => {
     accepted: true,
     postedUrl: "https://tiktok.com/@a/video/1",
     verification: { outcome: "verified", exhaustive: true },
+    identity: PROVEN,
   });
   assert.equal(v.allow, true);
   assert.equal(v.allow && v.confidence, "verified");
@@ -483,6 +497,7 @@ test("releaseVerdict: blocks on disproof — and only on disproof", () => {
     accepted: true,
     postedUrl: "https://tiktok.com/@a/video/1",
     verification: { outcome: "not_found", exhaustive: true },
+    identity: PROVEN,
   });
   assert.equal(v.allow, false);
 });
@@ -503,8 +518,71 @@ test("releaseVerdict: absence of proof is doubt, not refusal", () => {
       accepted: true,
       postedUrl: "https://instagram.com/p/abc",
       verification,
+      identity: PROVEN,
     });
     assert.equal(v.allow, true, JSON.stringify(verification));
     assert.equal(v.allow && v.confidence, "unchecked", JSON.stringify(verification));
   }
+});
+
+test("releaseVerdict: an unidentified creator is not payable, however good the post is", () => {
+  // The impersonation case. Everything about the work checks out — the brand
+  // accepted a cut, the link is live, the platform confirms the post — and
+  // none of that says the person being paid is the creator the brand bought.
+  const v = releaseVerdict({
+    accepted: true,
+    postedUrl: "https://tiktok.com/@a/video/1",
+    verification: { outcome: "verified", exhaustive: true },
+    identity: { proven: false, vouched: false },
+  });
+  assert.equal(v.allow, false);
+  assert.match(v.line, /Nobody has established/);
+});
+
+test("releaseVerdict: a vouch releases, and says it was a vouch every time", () => {
+  const vouched = { proven: false, vouched: true };
+
+  const confirmed = releaseVerdict({
+    accepted: true,
+    postedUrl: "https://tiktok.com/@a/video/1",
+    verification: { outcome: "verified", exhaustive: true },
+    identity: vouched,
+  });
+  assert.equal(confirmed.allow, true);
+  // A confirmed post on an unproven identity is exactly what an impostor
+  // produces, so the caveat has to survive the happy path.
+  assert.match(confirmed.allow ? (confirmed.caveat ?? "") : "", /vouched, not proven/);
+
+  const unchecked = releaseVerdict({
+    accepted: true,
+    postedUrl: "https://instagram.com/p/abc",
+    verification: null,
+    identity: vouched,
+  });
+  assert.equal(unchecked.allow, true);
+  assert.match(unchecked.allow ? (unchecked.caveat ?? "") : "", /vouched, not proven/);
+});
+
+test("releaseVerdict: a proven identity carries no caveat", () => {
+  const v = releaseVerdict({
+    accepted: true,
+    postedUrl: "https://tiktok.com/@a/video/1",
+    verification: { outcome: "verified", exhaustive: true },
+    identity: PROVEN,
+  });
+  assert.equal(v.allow && v.caveat, undefined);
+});
+
+test("releaseVerdict: the work is still checked first", () => {
+  // Order matters for what the operator reads. "The brand hasn't accepted a
+  // cut yet" is the useful sentence at that moment; who the creator is becomes
+  // the question once there is money about to move.
+  const v = releaseVerdict({
+    accepted: false,
+    postedUrl: null,
+    verification: null,
+    identity: { proven: false, vouched: false },
+  });
+  assert.equal(v.allow, false);
+  assert.match(v.line, /accepted a cut/);
 });

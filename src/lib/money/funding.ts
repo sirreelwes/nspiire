@@ -487,17 +487,32 @@ type VerificationLike = { outcome: string; exhaustive: boolean } | null;
 
 export type ReleaseVerdict =
   /** Verified on the platform. Releasing is routine. */
-  | { allow: true; confidence: "verified"; line: string }
+  | { allow: true; confidence: "verified"; line: string; caveat?: string }
   /** Nobody can check it — not a TikTok link, or not connected. A human is
    *  deciding on the creator's word plus whatever they can see. */
-  | { allow: true; confidence: "unchecked"; line: string }
-  /** Affirmative evidence the post is not there. */
+  | { allow: true; confidence: "unchecked"; line: string; caveat?: string }
+  /** Affirmative evidence the post is not there, or nobody has established who
+   *  is being paid. */
   | { allow: false; line: string };
+
+/**
+ * Who is being paid, as two separate facts. From creatorIdentity() in
+ * lib/tiktok/identity.ts; structurally typed here for the same reason
+ * VerificationLike is.
+ *
+ * `proven` is the platform's answer: an OAuth round trip came back naming the
+ * account this creator's row claims. `vouched` is an operator's: they
+ * satisfied themselves some other way and said so, on the record.
+ */
+type IdentityLike = { proven: boolean; vouched: boolean };
 
 /**
  * May this be paid out?
  *
- * The rule is: block on DISPROOF, never on the mere absence of proof.
+ * Two different rules, because there are two different questions and they do
+ * not deserve the same answer.
+ *
+ * On the POST: block on DISPROOF, never on the mere absence of proof.
  *
  * Requiring a "verified" verdict sounds safer and is not. Verification only
  * works on TikTok, and only on connected accounts — so a hard requirement
@@ -509,11 +524,28 @@ export type ReleaseVerdict =
  * is the one case where the platform itself is saying the post is not on that
  * account. Everything softer is surfaced as doubt for the operator to weigh,
  * because `gateMoney` means a human is looking anyway.
+ *
+ * On the PERSON: the absence of proof DOES block, and this is the one hard
+ * gate in the file.
+ *
+ * The asymmetry is the whole point. "We could not check this post" is a gap in
+ * our tooling — one platform is connected and the creator cannot be held
+ * responsible for that. "Nobody has established who this is" is a gap in the
+ * deal: the brand funded an audience on the strength of a handle somebody
+ * typed, and paying out before that handle is anybody's is how a stranger gets
+ * paid for a creator's name. Unlike a post, it is also always fixable before
+ * the money moves — one OAuth round trip, or one operator who looks and
+ * vouches — so blocking strands nobody who is real.
+ *
+ * A vouch releases, and is reported as a vouch in `caveat` every time. An
+ * operator who paid on their own say-so should be able to find that out later,
+ * and so should the next operator.
  */
 export function releaseVerdict(input: {
   accepted: boolean;
   postedUrl: string | null;
   verification: VerificationLike;
+  identity: IdentityLike;
 }): ReleaseVerdict {
   if (!input.accepted) {
     return { allow: false, line: "The brand hasn't accepted a cut yet." };
@@ -521,9 +553,28 @@ export function releaseVerdict(input: {
   if (!input.postedUrl) {
     return { allow: false, line: "The creator hasn't said where it went up." };
   }
+  if (!input.identity.proven && !input.identity.vouched) {
+    return {
+      allow: false,
+      line:
+        "Nobody has established that this is the creator the brand bought: no connected account proves the handle, and no operator has vouched. Connect the account, or vouch for them on their page.",
+    };
+  }
+  // Released on a person's judgement rather than the platform's. Said out loud
+  // on every verdict it applies to, including the ones where the post itself
+  // checks out — a confirmed post on an unproven identity is precisely the
+  // combination an impostor produces.
+  const caveat = input.identity.proven
+    ? undefined
+    : "Identity is vouched, not proven — no connected account confirms this handle.";
   const v = input.verification;
   if (v?.outcome === "verified") {
-    return { allow: true, confidence: "verified", line: "Post confirmed on the platform." };
+    return {
+      allow: true,
+      confidence: "verified",
+      line: "Post confirmed on the platform.",
+      caveat,
+    };
   }
   if (v?.outcome === "not_found" && v.exhaustive) {
     return {
@@ -536,11 +587,13 @@ export function releaseVerdict(input: {
       allow: true,
       confidence: "unchecked",
       line: "Not in the last 60 posts. Older than that, or taken down — check before releasing.",
+      caveat,
     };
   }
   return {
     allow: true,
     confidence: "unchecked",
     line: "Can't be verified automatically — you're releasing on the link alone.",
+    caveat,
   };
 }

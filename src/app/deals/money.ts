@@ -27,6 +27,7 @@ import {
   transferToCreator,
 } from "@/lib/money/stripe";
 import { readVerification } from "@/lib/content/verify";
+import { creatorIdentity } from "@/lib/tiktok/identity";
 
 /**
  * Moving the money, from the console.
@@ -89,6 +90,14 @@ async function dealWithFundings(dealId: string) {
           name: true,
           stripeAccountId: true,
           payoutsEnabled: true,
+          // Who is being paid, as opposed to where the money goes. Stripe
+          // answers the second and has never answered the first: it confirms
+          // a real person with a real bank account, not that the person is
+          // the account the brand bought. See lib/tiktok/identity.ts.
+          identityVouchedAt: true,
+          socials: {
+            select: { handle: true, verifiedAt: true, verifiedHandle: true },
+          },
         },
       },
       brand: { select: { name: true } },
@@ -256,6 +265,7 @@ export async function releaseFunding(form: FormData): Promise<void> {
     accepted: accepted.length > 0,
     postedUrl: posted?.postedUrl ?? null,
     verification: readVerification(posted?.verification),
+    identity: creatorIdentity(deal.creator),
   });
   if (!verdict.allow) fail(dealId, verdict.line);
 
@@ -350,6 +360,19 @@ export async function releaseKillFee(form: FormData): Promise<void> {
     funding.amountCents,
     funding.brandFeeBps,
   );
+
+  // A kill fee is money to the creator, so it asks the same question a release
+  // does — and asks it harder: there is no post to look at here, nothing was
+  // ever published, and the only thing standing behind the payment is who this
+  // person is. A deal that dies before a post is also the cheapest way to get
+  // paid for somebody else's name.
+  const who = creatorIdentity(deal.creator);
+  if (creatorCents > 0 && !who.proven && !who.vouched) {
+    fail(
+      dealId,
+      `Nobody has established that ${deal.creator.name} is the creator the brand bought. Connect their account or vouch for them before paying a kill fee.`,
+    );
+  }
 
   let transferId: string | null = null;
   let refundId: string | null = null;

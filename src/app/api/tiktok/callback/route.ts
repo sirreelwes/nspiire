@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { exchangeCode, fetchUser, tiktokConfig } from "@/lib/tiktok/client";
-import { linkConnection, syncAccount } from "@/lib/tiktok/sync";
+import { linkConnection, syncAccount, type LinkResult } from "@/lib/tiktok/sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +21,12 @@ function back(
   params: Record<string, string>,
 ): never {
   if (to.returnTo === "creator") {
-    redirect(`/creator?tiktok=${params.connected ? "connected" : "failed"}`);
+    const word = params.mismatch
+      ? "mismatch"
+      : params.connected
+        ? "connected"
+        : "failed";
+    redirect(`/creator?tiktok=${word}`);
   }
   const q = new URLSearchParams(params);
   redirect(to.creatorId ? `/creators/${to.creatorId}?${q}` : `/dashboard?${q}`);
@@ -64,20 +69,45 @@ export async function GET(request: Request) {
     back({ ...to, creatorId: null }, { error: "Lost track of which creator this was for." });
   }
 
+  // Every redirect happens AFTER the try, never inside it: next/navigation's
+  // redirect() works by throwing, so a back() between these braces would be
+  // caught by the handler below and reported to the creator as "Could not
+  // connect that account" — with NEXT_REDIRECT as the reason.
+  let link: LinkResult;
   try {
     const tokens = await exchangeCode(cfg, code);
     const profile = await fetchUser(tokens.accessToken);
-    const account = await linkConnection(creatorId, tokens, {
+    link = await linkConnection(creatorId, tokens, {
       handle: profile.displayName || profile.openId,
       followerCount: profile.followerCount,
+      // The field that makes a connection mean something. See
+      // lib/tiktok/identity.ts for what is done with it.
+      profileDeepLink: profile.profileDeepLink,
     });
+
     // Pull the first set of metrics straight away — a connection with no
-    // numbers behind it is not much use to the agent.
-    await syncAccount(account.id);
+    // numbers behind it is not much use to the agent. Skipped when nothing
+    // was attached, because there is no account to sync.
+    if (link.outcome !== "taken") await syncAccount(link.accountId);
   } catch (err) {
     back(to, {
       error: err instanceof Error ? err.message : "Could not connect that account.",
     });
+  }
+
+  // That TikTok account sits on a different creator row. Nothing was changed
+  // here, and a token is not a reason to move somebody else's connection.
+  if (link.outcome === "taken") {
+    back(to, {
+      error: `@${link.actual} is already connected to another creator here. Nothing was changed — an operator needs to say which row is the right one.`,
+    });
+  }
+
+  // Connected, but the account that authorized is not the one this creator's
+  // row claimed. Both rows are kept; see linkConnection for why this is
+  // reported rather than refused.
+  if (link.outcome === "mismatch") {
+    back(to, { mismatch: `@${link.actual}`, claimed: `@${link.claimed}` });
   }
 
   back(to, { connected: "tiktok" });

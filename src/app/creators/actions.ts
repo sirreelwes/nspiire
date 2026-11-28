@@ -374,3 +374,73 @@ export async function declineCreatorApplication(form: FormData) {
 export async function suspendCreator(form: FormData) {
   await decideCreator(form, "CANCELLED");
 }
+
+/* --------------------------------------------------------- who is this person */
+
+/**
+ * An operator saying "I have satisfied myself that this is who they say".
+ *
+ * The escape hatch that makes the identity gate on money shippable. Platform
+ * proof is better and is what the creator's own TikTok button produces; this
+ * exists for the creator who has no TikTok to connect, whose handle is on a
+ * platform nobody has integrated, or who was onboarded by hand years before
+ * any of this. Without it the gate would hold honest people's money.
+ *
+ * It is a vouch, not a verification, and the console never lets the two read
+ * alike: releaseVerdict carries the distinction through to the release screen
+ * in `caveat` every time money goes out on one of these.
+ *
+ * The note is required. A vouch with no account of how it was reached is not
+ * reviewable by the next operator, and the only people who ever read this are
+ * the next operator and whoever asks why a stranger was paid.
+ */
+export async function vouchForCreator(form: FormData) {
+  await requireOperator();
+  const id = text(form, "creatorId");
+  const note = text(form, "note").slice(0, 500);
+  if (!id) redirect("/creators");
+  if (!note) {
+    withError(`/creators/${id}`, "Say how you satisfied yourself — the note is the vouch.");
+  }
+
+  await prisma.creator.update({
+    where: { id },
+    data: {
+      identityVouchedAt: new Date(),
+      // "operator", like decidedBy: the console gate is one shared password
+      // and the session carries no person. See lib/auth/operator.ts.
+      identityVouchedBy: "operator",
+      identityVouchedNote: note,
+    },
+  });
+
+  revalidatePath(`/creators/${id}`);
+  revalidatePath("/deals");
+  redirect(`/creators/${id}?vouched=1`);
+}
+
+/**
+ * Taking it back.
+ *
+ * Here because a vouch is a judgement and judgements turn out to be wrong —
+ * and the moment one does, the money has to stop. Clearing it blocks release
+ * again immediately for every deal that was leaning on it.
+ *
+ * The note is kept. What somebody once believed, and why, is the most useful
+ * thing on the page when working out what went wrong, and a withdrawal that
+ * erased its own reasoning would destroy exactly that.
+ */
+export async function withdrawCreatorVouch(form: FormData) {
+  await requireOperator();
+  const id = text(form, "creatorId");
+  if (!id) redirect("/creators");
+
+  await prisma.creator.update({
+    where: { id },
+    data: { identityVouchedAt: null, identityVouchedBy: null },
+  });
+
+  revalidatePath(`/creators/${id}`);
+  revalidatePath("/deals");
+  redirect(`/creators/${id}?vouched=0`);
+}
