@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { LogoMark } from "@/components/Logo";
+import { ConsoleHeader } from "@/components/BrandMark";
 import { Poster } from "@/components/CallPoster";
 import { ConsoleSubmit, OUTLINE } from "@/components/Console";
 import { prisma } from "@/lib/prisma";
@@ -71,7 +71,9 @@ export default async function BrandCallPage(
     // must not open somebody else's applicants.
     where: { id, brandAccountId: account.id },
     include: {
-      brandAccount: { select: { companyName: true } },
+      brandAccount: {
+        select: { companyName: true, brand: { select: { logoSvg: true } } },
+      },
       brief: { select: { artistName: true, trackUrl: true } },
       applications: {
         include: { creator: { include: { socials: true } } },
@@ -117,23 +119,20 @@ export default async function BrandCallPage(
   return (
     <main className="console flex-1">
       <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:py-12">
-      <header className="mb-10 flex items-center gap-x-4 border-b border-[var(--line)] pb-5">
-        <Link href="/" aria-label="Nspiire home page" className="shrink-0">
-          <LogoMark size={30} />
-        </Link>
-        <Link
-          href="/brand"
-          className="truncate font-display text-lg font-medium transition-colors hover:text-[var(--orange)]"
-        >
-          {call.brandAccount.companyName}
-        </Link>
-        <Link
-          href="/brand/calls"
-          className="ml-auto shrink-0 text-sm text-[var(--ink-soft)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
-        >
-          Your calls
-        </Link>
-      </header>
+      <ConsoleHeader
+        className="mb-10"
+        name={call.brandAccount.companyName}
+        svg={call.brandAccount.brand?.logoSvg}
+        markHref="/brand"
+        right={
+          <Link
+            href="/brand/calls"
+            className="text-sm text-[var(--ink-soft)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
+          >
+            Your calls
+          </Link>
+        }
+      />
 
       {posted && (
         <p className="mb-8 rounded-xl border border-[var(--sand)] bg-[var(--cream)] px-5 py-4 text-base leading-snug">
@@ -156,7 +155,7 @@ export default async function BrandCallPage(
         <Poster
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
-          vibe={call.vibe}
+          overline={call.vibe}
           format={call.format}
           pay={payParts(call)}
           tall

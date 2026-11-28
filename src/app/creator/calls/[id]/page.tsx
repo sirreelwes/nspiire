@@ -129,7 +129,7 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
         <Poster
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
-          vibe={call.vibe}
+          overline={call.vibe}
           format={call.format}
           pay={payParts(call)}
           tall
