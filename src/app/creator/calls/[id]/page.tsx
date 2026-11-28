@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { LogoMark } from "@/components/Logo";
+import { CreatorNav } from "@/components/CreatorNav";
 import { arch } from "@/components/Button";
 import { Poster } from "@/components/CallPoster";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -169,14 +169,7 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-5 py-10 sm:py-14">
-      <header className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <Link href="/" aria-label="Nspiire home page" className="shrink-0">
-          <LogoMark size={34} />
-        </Link>
-        <Link href="/creator/calls" className="text-base underline underline-offset-4">
-          Open calls
-        </Link>
-      </header>
+      <CreatorNav />
 
       <div className="overflow-hidden rounded-[1.75rem] border border-neutral-200 dark:border-neutral-800">
         <Poster

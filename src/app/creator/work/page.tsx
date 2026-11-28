@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogoMark } from "@/components/Logo";
+import { CreatorNav } from "@/components/CreatorNav";
 import { SubmitButton } from "@/components/SubmitButton";
 import { prisma } from "@/lib/prisma";
 import { requireCreator } from "@/lib/auth/creator";
@@ -118,14 +118,7 @@ export default async function CreatorWorkPage(props: PageProps<"/creator/work">)
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-5 py-10 sm:py-14">
-      <header className="mb-10 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <Link href="/" aria-label="Nspiire home page" className="shrink-0">
-          <LogoMark size={34} />
-        </Link>
-        <Link href="/creator" className="text-base underline underline-offset-4">
-          Your account
-        </Link>
-      </header>
+      <CreatorNav current="work" />
 
       <div className="rule-accent" />
       <h1 className="mt-6 font-display text-4xl font-medium leading-[1.05] tracking-tight sm:text-5xl">

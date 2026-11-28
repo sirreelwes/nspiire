@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogoMark } from "@/components/Logo";
+import { CreatorNav } from "@/components/CreatorNav";
 import { PageLead } from "@/components/PageLead";
 import { needsYou } from "@/lib/creators/needsYou";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -24,7 +24,6 @@ import {
   creatorDeclineOutreach,
   creatorPreviewOutreach,
   creatorRequestTermsChanges,
-  creatorSignOut,
   refreshPayoutStatus,
   setRosterListing,
   startPayoutSetup,
@@ -319,25 +318,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-10 sm:py-16">
-      <header className="mb-10 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <Link href="/" aria-label="Nspiire home page" className="shrink-0">
-          <LogoMark size={34} />
-        </Link>
-        <Link href="/creator/work" className="text-base underline underline-offset-4">
-          Your work
-          {owedCuts > 0 && (
-            <span className="text-neutral-500"> · {owedCuts} waiting on you</span>
-          )}
-        </Link>
-        <form action={creatorSignOut} className="ml-auto">
-          <button
-            type="submit"
-            className="text-base text-neutral-500 underline underline-offset-4"
-          >
-            Sign out
-          </button>
-        </form>
-      </header>
+      <CreatorNav current="account" owed={owedCuts} />
 
       {needsSetup ? (
         <CreatorSetupForm
