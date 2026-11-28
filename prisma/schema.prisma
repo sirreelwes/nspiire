@@ -168,6 +168,18 @@ model Brand {
   /// before anything is expanded, so a creator can skim a shortlist without
   /// reading four paragraphs.
   summary       String?
+
+  /// The company's own wordmark, taken off their own website and rebuilt as
+  /// pure geometry — see lib/brands/logo.ts for why none of their markup is
+  /// kept. Stored as text because it is a few kB of path data: no blob store,
+  /// no second request at render time, and it takes the surface's ink colour
+  /// like any other glyph. Null means we could not get one, and the console
+  /// sets the company name in type instead.
+  logoSvg       String?
+  /// width / height, so a header can size by height without measuring it.
+  logoAspect    Float?
+  /// Brands rebrand. This says how old the mark on their portal is.
+  logoFetchedAt DateTime?
 }
 
 model Contact {

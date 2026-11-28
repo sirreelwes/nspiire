@@ -74,7 +74,13 @@ export async function currentBrandAccountId(): Promise<string | null> {
 export async function requireBrandAccount() {
   const id = await currentBrandAccountId();
   if (!id) redirect("/brand/login");
-  const account = await prisma.brandAccount.findUnique({ where: { id } });
+  const account = await prisma.brandAccount.findUnique({
+    where: { id },
+    // The company's own wordmark, for the console header. Two small columns
+    // on a row we are already joined to, rather than a second query on every
+    // signed-in page.
+    include: { brand: { select: { logoSvg: true, logoAspect: true } } },
+  });
   if (!account) redirect("/brand/login");
   return account;
 }

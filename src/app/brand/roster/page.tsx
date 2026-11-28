@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogoMark } from "@/components/Logo";
+import { ConsoleHeader } from "@/components/BrandMark";
 import { ConsoleSubmit } from "@/components/Console";
 import { FIELD } from "@/components/console-ui";
 import { prisma } from "@/lib/prisma";
@@ -62,25 +62,22 @@ export default async function RosterPage() {
   return (
     <main className="console flex-1">
       <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:py-12">
-      <header className="mb-10 flex items-center gap-x-4 border-b border-[var(--line)] pb-5">
-        <Link href="/" aria-label="Nspiire home page" className="shrink-0">
-          <LogoMark size={30} />
-        </Link>
-        <Link
-          href="/brand"
-          className="truncate font-display text-lg font-medium transition-colors hover:text-[var(--orange)]"
-        >
-          {account.companyName}
-        </Link>
-        <form action={brandSignOut} className="ml-auto shrink-0">
-          <button
-            type="submit"
-            className="text-sm text-[var(--ink-soft)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
-          >
-            Sign out
-          </button>
-        </form>
-      </header>
+      <ConsoleHeader
+        className="mb-10"
+        name={account.companyName}
+        svg={account.brand?.logoSvg}
+        markHref="/brand"
+        right={
+          <form action={brandSignOut}>
+            <button
+              type="submit"
+              className="text-sm text-[var(--ink-soft)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
+            >
+              Sign out
+            </button>
+          </form>
+        }
+      />
 
       <h1 className="font-display text-4xl font-medium leading-[1.05] tracking-tight sm:text-5xl">
         The roster
