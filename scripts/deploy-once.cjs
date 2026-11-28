@@ -22,6 +22,11 @@
  *      Peppermayo — so this is their hue set by hand: a bright pink, deepened
  *      only as far as white type needs (3.4:1 at the light end, the same as
  *      the first hand-picked pink it replaces, #d0697f, which read dusty).
+ *   4. Pink Palm Puff's logo (the palm over PINK PALM PUFF). Their site only
+ *      serves it as a PNG (cdn/shop/files/IMG_3723.png), which the logo
+ *      importer cannot use, so it was traced to an outline with potrace from
+ *      the image's alpha — one <path>, currentColor, nothing else in the
+ *      document — and looked at before it was committed.
  *
  * Never fails the build: a demo must not block a deploy. Problems are logged.
  */
@@ -173,6 +178,22 @@ async function pinkPalmPuffColour(prisma) {
   console.log("[deploy-once] stored Pink Palm Puff colour");
 }
 
+async function pinkPalmPuffLogo(prisma) {
+  const brand = await prisma.brand.findUnique({
+    where: { name: "Pink Palm Puff" },
+    select: { id: true, logoSvg: true },
+  });
+  if (!brand) return console.log("[deploy-once] no Pink Palm Puff brand row — skipped logo");
+  if (brand.logoSvg) return console.log("[deploy-once] Pink Palm Puff logo already stored");
+  const svg = fs.readFileSync(path.join(__dirname, "seed-data", "pinkpalmpuff-wordmark.svg"), "utf8");
+  await prisma.brand.update({
+    where: { id: brand.id },
+    // viewBox 0 0 2400 700
+    data: { logoSvg: svg, logoAspect: 2400 / 700, logoFetchedAt: new Date() },
+  });
+  console.log("[deploy-once] stored Pink Palm Puff logo");
+}
+
 async function main() {
   if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") {
     return console.log(`[deploy-once] ${process.env.VERCEL_ENV} build — skipped`);
@@ -184,7 +205,7 @@ async function main() {
       `SELECT to_regclass('public."Call"') IS NOT NULL AS ok`,
     );
     if (!ok) return console.log('[deploy-once] no "Call" table — not the Nspiire database; skipped');
-    for (const step of [peppermayoWordmark, pinkPalmPuff, pinkPalmPuffColour]) {
+    for (const step of [peppermayoWordmark, pinkPalmPuff, pinkPalmPuffColour, pinkPalmPuffLogo]) {
       try {
         await step(prisma);
       } catch (err) {

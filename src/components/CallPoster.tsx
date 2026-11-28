@@ -47,6 +47,15 @@ export type CallCardData = {
   brief?: { artistName: string; trackUrl: string } | null;
 };
 
+/** Width over height from an SVG's viewBox; wide (Infinity) if unreadable. */
+function markAspect(svg: string): number {
+  const m = svg.match(/viewBox="[\d.\-]+ [\d.\-]+ ([\d.]+) ([\d.]+)"/);
+  if (!m) return Infinity;
+  const w = Number(m[1]);
+  const h = Number(m[2]);
+  return h > 0 ? w / h : Infinity;
+}
+
 /** The wash itself. Also used behind the composer's live preview. */
 export function Poster({
   seed,
@@ -92,6 +101,13 @@ export function Poster({
   children?: React.ReactNode;
 }) {
   const { from, to } = posterFor(seed, brand);
+  // A mark with a symbol over its lettering (Pink Palm Puff's palm) is far
+  // less wide for its height than a plain wordmark (Peppermayo, 7:1), so at
+  // the same box height its lettering comes out a third the size. Under 5:1
+  // the box doubles, which brings the lettering back to about the typed
+  // name's size. Read off the stored SVG's own viewBox, so no caller has to
+  // pass it.
+  const stackedMark = logoSvg != null && markAspect(logoSvg) < 5;
   return (
     <div
       className={`grain relative flex flex-col justify-between overflow-hidden px-6 text-white sm:px-8 ${
@@ -132,7 +148,13 @@ export function Poster({
             role="img"
             aria-label={company}
             className={`block max-w-full text-white [&>svg]:block [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full ${
-              tall ? "h-9 sm:h-14" : "h-7 sm:h-11"
+              stackedMark
+                ? tall
+                  ? "h-[4.5rem] sm:h-28"
+                  : "h-14 sm:h-[5.5rem]"
+                : tall
+                  ? "h-9 sm:h-14"
+                  : "h-7 sm:h-11"
             }`}
             dangerouslySetInnerHTML={{ __html: logoSvg }}
           />
