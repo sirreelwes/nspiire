@@ -4,7 +4,7 @@ import { parseMetrics } from "@/lib/creators/metrics";
 import { followerBand } from "./stateMachine";
 
 /**
- * What Iris would ask a brand for, for one opportunity.
+ * What to ask a brand for, for one opportunity.
  *
  * Lifted out of approveOpportunity so the creator sees the SAME number before
  * approving outreach that gets written onto the deal afterwards. Two code paths
@@ -50,7 +50,7 @@ export async function adviseForOpportunity(
   });
 }
 
-/** The usage and exclusivity Iris would open with — straight from guardrails. */
+/** The usage and exclusivity to open with — straight from guardrails. */
 export function windowsFor(creatorGuardrails: unknown) {
   const g = parseGuardrails(creatorGuardrails);
   return { usageDays: g.maxUsageDays, exclusivityDays: g.maxExclusivityDays };

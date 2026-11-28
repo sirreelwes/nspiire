@@ -673,7 +673,7 @@ enum InterestStatus {
 ///
 /// The roster is a brand picking a creator. This is the other direction, and
 /// it is the shorter one — a company posts the job once and the creators who
-/// want it raise a hand, instead of Iris guessing who to ask. It also fixes
+/// want it raise a hand, instead of Nspiire guessing who to ask. It also fixes
 /// the cold-start problem the roster has: a call works with three creators on
 /// the books or three hundred.
 ///
@@ -830,7 +830,7 @@ model CallApplication {
   /// the band it published itself. It is deliberately not derived from the
   /// creator's rate card: the brand never sees that side of the table, and a
   /// figure this app computed would be Nspiire quoting a price on the
-  /// creator's behalf before Iris has said a word.
+  /// creator's behalf before any negotiation has started.
   ///
   /// Null is a real answer and the reason this is not required to choose
   /// someone. A brand saying yes to a creator and settling the fee afterwards
@@ -869,7 +869,7 @@ model CallApplication {
 
 enum ApplicationStatus {
   RAISED
-  /// The brand picked them. Mutual from here, and Iris takes it from there.
+  /// The brand picked them. Mutual from here, and Nspiire takes it from there.
   CHOSEN
   /// The brand went another way.
   PASSED

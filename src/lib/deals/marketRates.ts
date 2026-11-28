@@ -23,7 +23,7 @@ import { followerBand } from "./stateMachine";
 export interface MarketRate {
   lowCents: number;
   highCents: number;
-  /** Where Iris would open, inside the range. */
+  /** Where to open, inside the range. */
   askCents: number;
   /** One line a creator can be shown. */
   source: string;

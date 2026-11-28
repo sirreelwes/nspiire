@@ -14,7 +14,7 @@ import { payLine } from "@/lib/calls/match";
  *
  * Both two-sided surfaces used to end in a status and nothing else: a chosen
  * hand on a call, an accepted interest from the roster. Both of them tell the
- * other side that Iris will come back with terms — and nothing carried that
+ * other side that terms will come back to them — and nothing carried that
  * out. The deal had to be typed in by hand at /deals/new by an operator with
  * no way of knowing one was owed.
  *

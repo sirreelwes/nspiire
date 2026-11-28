@@ -373,7 +373,7 @@ export async function creatorApproveOutreach(form: FormData): Promise<void> {
 }
 
 /**
- * "No, don't." Iris acknowledges it by name on the way back, so a card
+ * "No, don't." The brand is named back to them on the way out, so a card
  * disappearing is a decision the creator made rather than something that
  * happened to them. The name comes from the row, not the form.
  */

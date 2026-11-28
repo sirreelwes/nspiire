@@ -53,8 +53,9 @@ test("nothing waiting still says something true", () => {
   assert.ok(follow.length > 0);
 });
 
-/* The reason this module exists in this shape. Iris used to say these lines;
-   a creator should now be reading what is true, not a character telling them.
+/* The reason this module exists in this shape. These lines used to be spoken
+   by an agent with a name; a creator should be reading what is true, not a
+   character telling them.
    Every branch, checked for the first person it must never slip back into. */
 test("no branch speaks in the first person", () => {
   const branches = [

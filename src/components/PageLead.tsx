@@ -1,9 +1,9 @@
 /**
  * The line a signed-in page opens with.
  *
- * What used to be here was IrisGreeting: a drawn portrait, the label
- * "Iris · your agent", and the page's opening line set beside them as
- * something she was saying. The character is gone — see
+ * What used to be here was a greeting block: a drawn portrait, an agent's
+ * name on a label beside it, and the page's opening line set as something
+ * that character was saying. The character is gone — see
  * lib/creators/needsYou.ts — and what is left is the line itself, which is
  * the part a creator was ever reading.
  *

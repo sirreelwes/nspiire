@@ -17,9 +17,9 @@ const field =
  *
  * What a brand does NOT see here, on purpose: rate cards and floor rates. That
  * is the creator's negotiating position, and handing it to the counterparty
- * before a conversation starts would gut Iris's leverage on their behalf. A
- * brand sees who the creator is and how their audience performs; the price is
- * something Iris quotes.
+ * before a conversation starts would gut the leverage Nspiire negotiates with
+ * on their behalf. A brand sees who the creator is and how their audience
+ * performs; the price is something Nspiire quotes.
  *
  * Nor does it show contact details. Interest is one-way until the creator
  * accepts, which is the same consent rule that governs outreach in the other

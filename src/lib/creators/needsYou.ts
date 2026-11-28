@@ -2,8 +2,8 @@
  * What needs this creator, and in what order.
  *
  * This is the line every signed-in creator page opens with. It used to be
- * spoken by Iris, an agent with a face and a name; the character is gone and
- * the ranking is not, because the ranking was the part doing the work. A
+ * spoken by an agent with a face and a name; that character is gone and the
+ * ranking is not, because the ranking was the part doing the work. A
  * creator who lands on this product has between two and six things that might
  * want them, and the only question that matters on arrival is which one.
  *

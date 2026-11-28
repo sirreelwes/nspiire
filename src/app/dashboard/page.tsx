@@ -37,7 +37,7 @@ type Counts = Partial<Record<DealState, number>>;
  *
  * Two shapes reach the same place: a brand choosing a hand on its call, and a
  * creator accepting a brand that found them on the roster. Both told the other
- * side that Iris would come back with terms, so both are owed work — and until
+ * side that terms would come back to them, so both are owed work — and until
  * this list existed, neither appeared anywhere an operator looks.
  */
 type Waiting = {

@@ -81,9 +81,9 @@ export default function Home() {
           />
 
           {/* The whole pitch in six words. What used to sit here was three
-              sentences about what Iris does for a creator — true, and the
+              sentences about what Nspiire does for a creator — true, and the
               wrong length for the foot of a page whose job is the wall above
-              it. Iris introduces herself on the surfaces where she is
+              it. The product explains itself on the surfaces where it is
               actually working. */}
           {/* Capitalised in CSS, not in the markup: the sentence stays in
               its own case for anyone copying it or hearing it read out, and

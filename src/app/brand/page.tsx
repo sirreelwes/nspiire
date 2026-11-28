@@ -24,9 +24,9 @@ export const dynamic = "force-dynamic";
  * Signing in and being a member are different things, so the other states live
  * here too: applied, waiting, or turned down.
  *
- * Set on white in the console palette (see .console in globals.css), with no
- * agent speaking. The creator side is where Iris has a voice; a brand looking
- * at its own money wants a dashboard, not a conversation.
+ * Set on white in the console palette (see .console in globals.css), and
+ * plainly. The creator side talks to the person reading it; a brand looking at
+ * its own money wants a dashboard, not a conversation.
  */
 export default async function BrandHomePage(props: PageProps<"/brand">) {
   const account = await requireBrandAccount();

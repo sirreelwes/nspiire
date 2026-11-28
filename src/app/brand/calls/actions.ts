@@ -272,7 +272,7 @@ export async function closeCall(form: FormData): Promise<void> {
  * "Yes, this one, at this much."
  *
  * The creator already raised their hand, so this is the second half of a
- * mutual yes and the point at which Iris can act. Scoped through the call's
+ * mutual yes and the point at which Nspiire can act. Scoped through the call's
  * owner: an application id alone proves nothing about who may decide it.
  *
  * The figure is the brand's own, typed into the box on the pick — inside the
