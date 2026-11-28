@@ -55,11 +55,32 @@ if (!write) {
   process.exit(0);
 }
 
+/**
+ * Name the database before touching it.
+ *
+ * This runs as a plain script, so nothing has loaded the env files yet --
+ * Prisma reads them itself when the client is constructed, which is after
+ * this line. Read with the app's own precedence (.env.local over .env) so
+ * the host printed is the host written to, and refuse rather than print a
+ * shrug: a line that says "(unparseable DATABASE_URL)" and then writes
+ * anyway is worse than no line at all.
+ */
+const { config } = await import("dotenv");
+for (const file of [".env.local", ".env"]) config({ path: file, quiet: true });
 const url = process.env.DATABASE_URL ?? "";
-const host = (() => {
-  try { return new URL(url).host; } catch { return "(unparseable DATABASE_URL)"; }
-})();
-console.log(`  storing on ${host}`);
+let where: string;
+try {
+  const u = new URL(url);
+  where = `${u.host}${u.pathname}`;
+} catch {
+  console.error(
+    url
+      ? "  DATABASE_URL is set but is not a URL — nothing written"
+      : "  no DATABASE_URL in the environment or in .env.local/.env — nothing written",
+  );
+  process.exit(1);
+}
+console.log(`  storing on ${where}`);
 
 const { PrismaClient } = await import("@prisma/client");
 const prisma = new PrismaClient();
