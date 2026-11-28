@@ -55,13 +55,13 @@ export default function Home() {
               are, it tells them what to do next. The brand door stays a
               text link at the foot, where a brand will look for it.
 
-              It opens the four steps at /creator/start, not the password
-              box. Almost nobody arriving from the wall has an account, and a
-              sign-in form is an answer to a question a stranger has not
-              asked yet; the steps answer it, and the door is at the end of
-              them. */}
+              It opens the campaign calls themselves at /campaigns — the most
+              prominent first, each with what it pays and the audience it
+              needs. Not the password box and not a page of steps: the demand
+              is the pitch, and showing it is quicker than describing it.
+              Tapping a call is where a visitor is asked to join. */}
           <Link
-            href="/creator/start"
+            href="/campaigns"
             className={arch("primary", "lg", "mt-8 w-full max-w-[16rem] sm:w-auto")}
           >
             Get Nspiired
@@ -100,7 +100,7 @@ export default function Home() {
               Only one link, because the creator's way in is the arch above
               and a second link to the same page would only make the visitor
               choose between two spellings of the same door. A returning
-              creator taps Get Nspiired and lands on their sign-in.
+              creator taps Get Nspiired and lands in their own feed.
 
               The operator console is deliberately not here. It used to be,
               which gave a one-person internal login equal billing with the

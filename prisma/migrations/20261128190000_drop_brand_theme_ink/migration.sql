@@ -1,0 +1,16 @@
+-- Remove Brand.themeInk.
+--
+-- It was added so a brand with a pale colour could carry near-black type on
+-- its poster. That approach was not taken: brand colours are hand-picked and
+-- deepened until white type works, so every wash carries white and this
+-- column never holds anything but null.
+--
+-- The column it drops was verified empty first -- no brand has ever had a
+-- value in it. The migration that added it is kept above rather than deleted,
+-- because it has run against production and a missing applied migration makes
+-- `prisma migrate status` wrong.
+--
+-- ORDER: this runs AFTER the deploy that stops selecting the column, not
+-- before. Dropping first would break every signed-in brand page in the gap,
+-- because requireBrandAccount selects the brand's theme columns on each one.
+ALTER TABLE "Brand" DROP COLUMN "themeInk";

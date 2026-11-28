@@ -85,6 +85,8 @@ export default async function EditCallPage(
       <CallComposer
         brandAccountId={account.id}
         companyName={account.companyName}
+        logoSvg={account.brand?.logoSvg}
+        brand={account.brand}
         music={account.kind === "MUSIC"}
         briefs={briefs}
         existing={{
@@ -96,6 +98,7 @@ export default async function EditCallPage(
           deliverables: call.deliverables,
           lookbookUrl: call.lookbookUrl,
           requirements: call.requirements,
+          visibility: call.visibility,
           payMinCents: call.payMinCents,
           payMaxCents: call.payMaxCents,
           payByPlatform: call.payByPlatform,

@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  BILLING_OPEN,
   FOLLOWER_FLOORS,
   HOUSE_LINE,
   HOUSE_REQUIREMENTS,
@@ -10,6 +9,8 @@ import {
   asPlatform,
   bestAccount,
   bestAvgViews,
+  canAnswer,
+  canSeeCall,
   effectiveRequirements,
   freeByReach,
   freeByUncheckedReach,
@@ -17,12 +18,13 @@ import {
   meetsFollowerFloor,
   meetsRequirements,
   membershipPrice,
-  owesMembership,
   parseRequirements,
   qualifiedPlatforms,
   requirementsLine,
+  seesFullBrief,
   shortfalls,
   standingOf,
+  tierOf,
   withPricedPlatforms,
 } from "./standing.ts";
 import type { Audience } from "./standing.ts";
@@ -103,36 +105,69 @@ test("under every line is not free", () => {
 test("reach beats a subscription, and is never charged for", () => {
   const now = new Date("2026-11-27T00:00:00Z");
   const paid = { membershipPaidUntil: new Date("2027-01-01T00:00:00Z") };
-  assert.equal(standingOf(paid, [on("TIKTOK", 50_000)], now), "FREE_BY_REACH");
-  assert.equal(owesMembership("FREE_BY_REACH"), false);
+  assert.equal(tierOf(paid, [on("TIKTOK", 50_000)], now), "PRO");
+  assert.equal(tierOf({ membershipPaidUntil: null }, [on("INSTAGRAM", 1_000)], now), "PRO");
 });
 
-test("a paid-up member under the line is in", () => {
+test("a paid-up member under the line is Paid", () => {
   const now = new Date("2026-11-27T00:00:00Z");
-  const standing = standingOf(
+  const tier = tierOf(
     { membershipPaidUntil: new Date("2026-12-27T00:00:00Z") },
     [on("TIKTOK", 900)],
     now,
   );
-  assert.equal(standing, "PAID");
-  assert.equal(hasAccess(standing), true);
+  assert.equal(tier, "PAID");
+  assert.equal(seesFullBrief(tier), true);
 });
 
-test("nobody is locked out while there is nowhere to pay", () => {
+test("under the line and unpaid is Free — in, but on the headline only", () => {
   const now = new Date("2026-11-27T00:00:00Z");
-  const never = standingOf({ membershipPaidUntil: null }, [on("TIKTOK", 900)], now);
-  const lapsed = standingOf(
+  const never = tierOf({ membershipPaidUntil: null }, [on("TIKTOK", 900)], now);
+  const lapsed = tierOf(
     { membershipPaidUntil: new Date("2026-11-01T00:00:00Z") },
     [on("TIKTOK", 900)],
     now,
   );
-  // One switch decides both: GRACE lets them in, UNPAID is the locked door.
-  const expected = BILLING_OPEN ? "UNPAID" : "GRACE";
-  assert.equal(never, expected);
-  assert.equal(lapsed, expected);
-  assert.equal(hasAccess(never), !BILLING_OPEN);
-  // Either way they are told where they stand.
-  assert.equal(owesMembership(never), true);
+  assert.equal(never, "FREE");
+  assert.equal(lapsed, "FREE");
+  assert.equal(seesFullBrief("FREE"), false);
+  assert.equal(seesFullBrief(null), false);
+  assert.equal(seesFullBrief("PRO"), true);
+});
+
+/* --------------------------------------------------------------- visibility */
+
+test("a public call is seen by everyone, visitors included", () => {
+  const call = { visibility: "PUBLIC", requirements: {} };
+  assert.equal(canSeeCall(call, null), true);
+  assert.equal(canSeeCall(call, [on("TIKTOK", 10)]), true);
+});
+
+test("a qualified-only call is seen only by those who meet it", () => {
+  const call = { visibility: "QUALIFIED", requirements: {} };
+  assert.equal(canSeeCall(call, null), false);
+  assert.equal(canSeeCall(call, [on("TIKTOK", 4_999)]), false);
+  assert.equal(canSeeCall(call, [on("TIKTOK", 5_000)]), true);
+  // The call's own numbers, not the house line.
+  const lowered = {
+    visibility: "QUALIFIED",
+    requirements: { minFollowers: { INSTAGRAM: 300 } },
+  };
+  assert.equal(canSeeCall(lowered, [on("INSTAGRAM", 400)]), true);
+});
+
+test("an unknown visibility reads as public, never as hidden", () => {
+  assert.equal(canSeeCall({ visibility: undefined, requirements: {} }, null), true);
+});
+
+test("answering needs the full brief AND the audience — paying buys only the first", () => {
+  const house = effectiveRequirements({});
+  const small = [on("TIKTOK", 900)];
+  assert.equal(canAnswer("PAID", house, small), false);
+  assert.equal(canAnswer("PRO", house, [on("TIKTOK", 6_000)]), true);
+  const lowered = effectiveRequirements({ minFollowers: { TIKTOK: 500 } });
+  assert.equal(canAnswer("PAID", lowered, small), true);
+  assert.equal(canAnswer("FREE", lowered, small), false);
 });
 
 test("the price says itself once", () => {

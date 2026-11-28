@@ -39,7 +39,7 @@ export const metadata = {
 const STEPS = [
   {
     title: "Register",
-    body: `Your name, your handle and the size of your audience. That is the whole application, it takes about a minute, and a person reads it rather than a filter. It is free with ${HOUSE_LINE} — under that, membership is ${membershipPrice()} a month.`,
+    body: `Your name, your handle and the size of your audience. That is the whole application, it takes about a minute, and a person reads it rather than a filter. Joining is free: Free browses the public calls, Paid (${membershipPrice()} a month) opens the full brief, and with ${HOUSE_LINE} you're Pro — everything, for free.`,
   },
   {
     title: "Set your prices",
@@ -100,12 +100,17 @@ export default function CreatorStartPage() {
           form is the difference between a wait someone expects and a wait
           that feels like being ignored. */}
       <div className="mt-14 border-t border-neutral-200 pt-10 dark:border-neutral-800">
-        <Link
-          href="/creator/apply"
-          className={arch("primary", "lg", "w-full max-w-[16rem] sm:w-auto")}
-        >
-          Register
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <Link
+            href="/creator/apply"
+            className={arch("primary", "lg", "w-full max-w-[16rem] sm:w-auto")}
+          >
+            Register
+          </Link>
+          <Link href="/campaigns" className="text-base underline underline-offset-4">
+            See the campaign calls
+          </Link>
+        </div>
         <p className="mt-6 text-base leading-relaxed text-neutral-500">
           Anyone can apply, whatever size you are. A person reads every
           application, and we take on creators we think we can get paid work —

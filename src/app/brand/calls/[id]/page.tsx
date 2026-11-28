@@ -75,7 +75,7 @@ export default async function BrandCallPage(
     where: { id, brandAccountId: account.id },
     include: {
       brandAccount: {
-        select: { companyName: true, brand: { select: { logoSvg: true } } },
+        select: { companyName: true, brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true } } },
       },
       brief: { select: { artistName: true, trackUrl: true } },
       applications: {
@@ -186,13 +186,15 @@ export default async function BrandCallPage(
         <Poster
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
-          overline={call.vibe}
+          logoSvg={call.brandAccount.brand?.logoSvg}
+          brand={call.brandAccount.brand}
+          headline={call.title}
           format={call.format}
           pay={payParts(call)}
           tall
         />
         <div className="px-6 py-7 sm:px-8">
-          <h1 className="font-display text-3xl font-medium leading-tight tracking-tight sm:text-4xl">
+          <h1 className="sr-only">
             {call.title}
           </h1>
           <p className="mt-4 text-lg leading-snug text-[var(--ink)]">
@@ -225,8 +227,10 @@ export default async function BrandCallPage(
             </p>
           )}
           <p className="mt-2 text-base text-[var(--ink-soft)]">
-            Open to creators with {wants}. Everyone sees it; these are the ones
-            who can answer.
+            Open to creators with {wants}.{" "}
+            {call.visibility === "QUALIFIED"
+              ? "Only they can see it — it is not on the public feed."
+              : "Anyone on Nspiire can see it, including people browsing before they join; these are the ones who can answer."}
           </p>
           <p className="mt-6">
             <Link

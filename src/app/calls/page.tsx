@@ -1,3 +1,4 @@
+import type { BrandWash } from "@/lib/calls/poster";
 import Link from "next/link";
 import { ConsoleNav } from "@/components/ConsoleNav";
 import { Poster } from "@/components/CallPoster";
@@ -51,6 +52,7 @@ export default async function CallsConsolePage() {
           email: true,
           membership: true,
           website: true,
+          brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true } },
         },
       },
       brief: { select: { artistName: true, trackUrl: true } },
@@ -169,12 +171,14 @@ function Card({
     deliverables: string | null;
     lookbookUrl: string | null;
     requirements: unknown;
+    visibility: string;
     spots: number | null;
     closesAt: Date | null;
     brandAccount: {
       companyName: string;
       email: string;
       website: string | null;
+      brand: ({ logoSvg: string | null } & BrandWash) | null;
     };
     brief: { artistName: string; trackUrl: string } | null;
   };
@@ -192,7 +196,9 @@ function Card({
       <Poster
         seed={posterSeed(call)}
         company={call.brandAccount.companyName}
-        overline={call.vibe}
+        logoSvg={call.brandAccount.brand?.logoSvg}
+        brand={call.brandAccount.brand}
+        headline={call.title}
         format={call.format}
         pay={payParts(call)}
       />
@@ -237,6 +243,9 @@ function Card({
         )}
         <p className="mt-2 text-base text-neutral-500">
           Answerable by creators with {wants}
+          {call.visibility === "QUALIFIED"
+            ? " · shown only to them"
+            : " · public, including to visitors"}
         </p>
         {(meta || spots) && (
           <p className="mt-4 text-base text-neutral-500">

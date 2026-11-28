@@ -8,7 +8,7 @@ import {
 } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { audienceOf } from "@/lib/creators/metrics";
-import { hasAccess, standingOf, type Standing } from "@/lib/creators/standing";
+import { tierOf, type Tier } from "@/lib/creators/standing";
 
 /**
  * Creator sign-in — a creator's own account, entirely separate from the
@@ -133,27 +133,28 @@ export async function currentCreatorId(): Promise<string | null> {
  * allowed to see.
  */
 export async function requireCreator() {
-  const creator = await activeCreator();
-  // The second gate, and the same argument as the first: a creator who owes a
-  // subscription must not be able to reach a surface by remembering its URL,
-  // and twenty call sites cannot each be relied on to check. While there is
-  // nowhere to pay, standingOf() returns GRACE and this never fires — see
-  // BILLING_OPEN.
-  if (!hasAccess(creator.standing)) redirect("/creator/membership");
-  return creator;
+  // No paywall here any more. Free is a membership like the others — it reads
+  // less of each call, which every surface decides from `tier` — so there is
+  // no state in which a signed-in, approved creator is turned away.
+  return activeCreator();
 }
 
 /**
- * The signed-in, approved creator WITHOUT the access check — for
- * /creator/membership alone, the way requireCreatorAnyMembership() exists for
- * /creator/pending.
+ * The signed-in, approved creator, or null — never a redirect.
  *
- * Nothing else may use it. The paywall is the one page a creator who owes
- * money is allowed to see, so it cannot go through the function that sends
- * people to the paywall; everything else does.
+ * For the public pages (/campaigns) that a visitor and a member both reach:
+ * they need to know who is looking without bouncing the visitor to a login.
  */
-export async function requireCreatorForPaywall() {
-  return activeCreator();
+export async function optionalCreator() {
+  const id = await currentCreatorId();
+  if (!id) return null;
+  const creator = await prisma.creator.findUnique({
+    where: { id },
+    include: { socials: { select: { platform: true, followerCount: true, handle: true, metrics: true } } },
+  });
+  if (!creator || creator.membership !== "ACTIVE") return null;
+  const audience = audienceOf(creator.socials);
+  return { ...creator, audience, tier: tierOf(creator, audience) };
 }
 
 /**
@@ -186,8 +187,8 @@ async function activeCreator() {
   if (creator.membership !== "ACTIVE") redirect("/creator/pending");
 
   const audience = audienceOf(creator.socials);
-  const standing: Standing = standingOf(creator, audience);
-  return { ...creator, audience, standing };
+  const tier: Tier = tierOf(creator, audience);
+  return { ...creator, audience, tier };
 }
 
 /**

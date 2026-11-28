@@ -96,7 +96,7 @@ model Creator {
   ///
   /// Paid access through this moment, or null for a creator who has never
   /// paid. Audience is the other way in and is deliberately NOT stored here:
-  /// it is derived from the socials every time, by standingOf() in
+  /// it is derived from the socials every time, by tierOf() in
   /// lib/creators/standing.ts, because a cached answer to "are they big
   /// enough" is a cached answer that goes stale the week someone grows.
   ///
@@ -104,7 +104,8 @@ model Creator {
   /// from that moment whatever is in here, and nothing cancels their
   /// subscription on their behalf.
   ///
-  /// Nothing writes it yet — there is no checkout. See BILLING_OPEN.
+  /// In date and under the line, the creator is on Paid (see tierOf()). No
+  /// checkout writes it yet — an operator sets it by hand. See BILLING_OPEN.
   membershipPaidUntil DateTime?
 
   createdAt DateTime @default(now())
@@ -168,7 +169,7 @@ model Brand {
   /// One line on what the company IS — not why they fit. Shown on the card
   /// before anything is expanded, so a creator can skim a shortlist without
   /// reading four paragraphs.
-  summary           String?
+  summary       String?
 
   /// The company's own wordmark, taken off their own website and rebuilt as
   /// pure geometry — see lib/brands/logo.ts for why none of their markup is
@@ -181,6 +182,21 @@ model Brand {
   logoAspect    Float?
   /// Brands rebrand. This says how old the mark on their portal is.
   logoFetchedAt DateTime?
+
+  /// The brand's own colour, as a call-poster wash — see lib/brands/palette.ts.
+  /// Three hexes rather than one because the poster needs a duotone and a
+  /// light tint, and because the hue is clamped into the product's own
+  /// lightness band on the way in: storing the raw colour would mean every
+  /// reader had to remember to re-clamp it, and the first one to forget ships
+  /// white type on powder pink. Null is the ordinary case and means the call
+  /// keeps the generated wash it has always had.
+  themeFrom     String?
+  themeTo       String?
+  themeWash     String?
+  /// What it was taken from, e.g. `--color-accent #6b0f0f`. Kept so a person
+  /// can judge whether the colour is really theirs without re-fetching.
+  themeSource   String?
+  themeFetchedAt DateTime?
 }
 
 model Contact {
@@ -780,6 +796,14 @@ model Call {
   /// that asks "can this creator answer, and for how much".
   payByPlatform Json @default("{}")
 
+  /// Who may SEE the call. PUBLIC: anyone, including visitors browsing
+  /// /campaigns with no account. QUALIFIED: only signed-in creators who meet
+  /// `requirements` above — see canSeeCall() in lib/creators/standing.ts.
+  ///
+  /// The brand's choice, per call. How much of a visible call a creator can
+  /// read is their membership's business (Tier), not this column's.
+  visibility CallVisibility @default(PUBLIC)
+
   status     CallStatus @default(PENDING)
   /// After this, the call stops taking hands. Null means open until closed.
   closesAt   DateTime?
@@ -792,6 +816,13 @@ model Call {
 
   @@index([status, createdAt])
   @@index([brandAccountId])
+}
+
+enum CallVisibility {
+  /// Anyone on the app, and the public /campaigns feed.
+  PUBLIC
+  /// Only creators who meet the call's own audience requirement.
+  QUALIFIED
 }
 
 enum CallStatus {
