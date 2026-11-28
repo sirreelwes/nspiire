@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/**/*.test.ts\"",
     "postinstall": "prisma generate",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "vercel-build": "node scripts/ensure-schema.cjs && next build"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.122.0",
