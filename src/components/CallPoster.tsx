@@ -94,14 +94,17 @@ export function Poster({
   const { from, to } = posterFor(seed, brand);
   return (
     <div
-      className={`grain relative flex flex-col justify-between overflow-hidden px-6 py-6 text-white sm:px-8 ${
+      className={`grain relative flex flex-col justify-between overflow-hidden px-6 text-white sm:px-8 ${
         /* The tall poster used to stand 16/20rem, which on a call with no
            vibe line left 70-78px of empty wash between the brand block and
            the title -- enough that it read as something failing to render
            rather than as space. Halved, to 38px on both viewports: still a
            band of air holding the two apart, no longer a hole. A call with
            more in it grows past this, as before. */
-        tall ? "min-h-56 sm:min-h-70" : "min-h-44 sm:min-h-52"
+        /* The feed card is a collapsed header, so it runs tighter: 20px
+           top and bottom rather than 24, and a 40/48 floor rather than
+           44/52 — about a tenth off a folded card, with no type smaller. */
+        tall ? "py-6 min-h-56 sm:min-h-70" : "py-5 min-h-40 sm:min-h-48"
       }`}
       style={{
         // Two layers: a soft highlight where the light would be, over the
@@ -168,7 +171,7 @@ export function Poster({
       </div>
 
       {/* Where the vibe line used to be: the call's own title. */}
-      <div className="relative z-10 mt-8">
+      <div className={`relative z-10 ${tall ? "mt-8" : "mt-5"}`}>
         {headline && (
           <p
             className={`font-display font-medium leading-[1.1] tracking-tight text-white ${
@@ -260,7 +263,7 @@ export function CallCard({
           />
           {/* The header's own caption: what this viewer most needs to know
               without opening it, and the affordance that it opens. */}
-          <div className="flex items-center justify-between gap-4 px-6 py-3.5 sm:px-8">
+          <div className="flex items-center justify-between gap-4 px-6 py-2.5 sm:px-8">
             <p className="min-w-0 text-sm leading-snug text-neutral-500">
               {standing ? (
                 <span className="font-medium uppercase tracking-[0.14em] text-[var(--logo-accent)]">

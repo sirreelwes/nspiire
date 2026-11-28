@@ -15,6 +15,12 @@
  *      public feed. A demo, not a deal: Nspiire has no agreement with Pink Palm
  *      Puff. The account has an unreachable .invalid address and no password,
  *      so nobody can sign in as it and nothing is ever emailed to it.
+ *   3. Pink Palm Puff's colour on its Brand row, so its posters wear their
+ *      pink rather than a generated wash. Taken from their own site
+ *      (--color-header-link #ee8284, their most-used colour). The automatic
+ *      clamp in lib/brands/palette.ts turned it brick red — the same red as
+ *      Peppermayo — so this is their hue deepened by hand only as far as
+ *      white type on it needs, and checked against the other brands' tiles.
  *
  * Never fails the build: a demo must not block a deploy. Problems are logged.
  */
@@ -142,6 +148,26 @@ async function pinkPalmPuff(prisma) {
   console.log(`[deploy-once] created Pink Palm Puff call ${call.id}`);
 }
 
+async function pinkPalmPuffColour(prisma) {
+  const brand = await prisma.brand.findUnique({
+    where: { name: "Pink Palm Puff" },
+    select: { id: true, themeFrom: true },
+  });
+  if (!brand) return console.log("[deploy-once] no Pink Palm Puff brand row — skipped colour");
+  if (brand.themeFrom) return console.log("[deploy-once] Pink Palm Puff colour already stored");
+  await prisma.brand.update({
+    where: { id: brand.id },
+    data: {
+      themeFrom: "#d0697f",
+      themeTo: "#6e2639",
+      themeWash: "#f6e3e8",
+      themeSource: "--color-header-link #ee8284 (deepened by hand for white type)",
+      themeFetchedAt: new Date(),
+    },
+  });
+  console.log("[deploy-once] stored Pink Palm Puff colour");
+}
+
 async function main() {
   if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") {
     return console.log(`[deploy-once] ${process.env.VERCEL_ENV} build — skipped`);
@@ -153,7 +179,7 @@ async function main() {
       `SELECT to_regclass('public."Call"') IS NOT NULL AS ok`,
     );
     if (!ok) return console.log('[deploy-once] no "Call" table — not the Nspiire database; skipped');
-    for (const step of [peppermayoWordmark, pinkPalmPuff]) {
+    for (const step of [peppermayoWordmark, pinkPalmPuff, pinkPalmPuffColour]) {
       try {
         await step(prisma);
       } catch (err) {
