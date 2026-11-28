@@ -52,7 +52,7 @@ export default async function CallsConsolePage() {
           email: true,
           membership: true,
           website: true,
-          brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true, themeInk: true } },
+          brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true } },
         },
       },
       brief: { select: { artistName: true, trackUrl: true } },

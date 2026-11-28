@@ -60,7 +60,7 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
         OR: [{ closesAt: null }, { closesAt: { gt: now } }],
       },
       include: {
-        brandAccount: { select: { companyName: true, brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true, themeInk: true } } } },
+        brandAccount: { select: { companyName: true, brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true } } } },
         brief: { select: { artistName: true, trackUrl: true } },
         // Chosen hands only: the spots line says what is left, never how many
         // other creators are competing for it.
@@ -75,7 +75,7 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
       include: {
         call: {
           include: {
-            brandAccount: { select: { companyName: true, brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true, themeInk: true } } } },
+            brandAccount: { select: { companyName: true, brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true } } } },
             brief: { select: { artistName: true, trackUrl: true } },
             _count: { select: { applications: { where: { status: "CHOSEN" } } } },
           },

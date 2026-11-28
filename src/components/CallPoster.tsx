@@ -80,8 +80,7 @@ export function Poster({
    * The brand's own wordmark (Brand.logoSvg), set in place of the typed name
    * when there is one. Same trust story as BrandMark: this string was built by
    * lib/brands/logo.ts out of parsed geometry, never copied from a page, and
-   * it paints in currentColor, so it takes the wash's own ink -- white on
-   * a dark wash, near-black on a pale one.
+   * it paints in currentColor, so it comes out white on the wash.
    */
   logoSvg?: string | null;
   /**
@@ -101,7 +100,7 @@ export function Poster({
   tall?: boolean;
   children?: React.ReactNode;
 }) {
-  const { from, to, ink } = posterFor(seed, brand);
+  const { from, to } = posterFor(seed, brand);
   // A mark with a symbol over its lettering (Pink Palm Puff's palm) is far
   // less wide for its height than a plain wordmark (Peppermayo, 7:1), so at
   // the same box height its lettering comes out a third the size. Under 5:1
@@ -109,30 +108,9 @@ export function Poster({
   // name's size. Read off the stored SVG's own viewBox, so no caller has to
   // pass it.
   const stackedMark = logoSvg != null && markAspect(logoSvg) < 5;
-  /*
-   * The poster used to be white-on-dark and nothing else, so every line of
-   * type said `text-white` out loud. A brand with a pale colour of its own
-   * carries a near-black ink instead (lib/brands/palette.ts), which means the
-   * type colour is now data rather than a constant.
-   *
-   * So: the ink goes on the root as `color`, every solid line simply
-   * inherits, and the few translucent ones are set from the same ink as an
-   * rgb triple. Inline rather than Tailwind because the value is a runtime
-   * colour -- `text-[var(--x)]/75` would need the var typed as a colour and
-   * the opacity step generated, and there is no reason to make the build
-   * guess at something we already know here.
-   */
-  const rgb = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16)).join(" ");
-  const inkAt = (alpha: number) => `rgb(${rgb} / ${alpha})`;
-  /* The highlight is light falling on the surface. On a dark wash that is a
-     white bloom; on a pale one white is invisible, so it becomes a soft
-     shadow instead -- the same gesture, the other way up. */
-  const dark = ink === "#ffffff";
-  const highlight = dark ? "255,255,255" : "0,0,0";
-  const highlightAlpha = dark ? 0.26 : 0.1;
   return (
     <div
-      className={`grain relative flex flex-col justify-between overflow-hidden px-6 sm:px-8 ${
+      className={`grain relative flex flex-col justify-between overflow-hidden px-6 text-white sm:px-8 ${
         /* The tall poster used to stand 16/20rem, which on a call with no
            vibe line left 70-78px of empty wash between the brand block and
            the title -- enough that it read as something failing to render
@@ -145,12 +123,11 @@ export function Poster({
         tall ? "py-6 min-h-56 sm:min-h-70" : "py-5 min-h-40 sm:min-h-48"
       }`}
       style={{
-        color: ink,
         // Two layers: a soft highlight where the light would be, over the
         // duotone itself. The flat gradient alone reads as a filled div; the
         // highlight (plus the grain) is what makes it read as a surface.
         backgroundImage: [
-          `radial-gradient(130% 100% at 12% 0%, rgba(${highlight},${highlightAlpha}) 0%, rgba(${highlight},0) 58%)`,
+          "radial-gradient(130% 100% at 12% 0%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 58%)",
           `linear-gradient(${posterAngle(seed)}deg, ${from} 0%, ${to} 100%)`,
         ].join(", "),
       }}
@@ -170,7 +147,7 @@ export function Poster({
           <span
             role="img"
             aria-label={company}
-            className={`block max-w-full [&>svg]:block [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full ${
+            className={`block max-w-full text-white [&>svg]:block [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full ${
               stackedMark
                 ? tall
                   ? "h-[4.5rem] sm:h-28"
@@ -183,7 +160,7 @@ export function Poster({
           />
         ) : (
           <p
-            className={`break-words font-display font-semibold uppercase leading-[0.95] tracking-tight ${
+            className={`break-words font-display font-semibold uppercase leading-[0.95] tracking-tight text-white ${
               tall ? "text-4xl sm:text-6xl" : "text-3xl sm:text-5xl"
             }`}
           >
@@ -195,16 +172,13 @@ export function Poster({
           (pay.unit ? (
             <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
               <span
-                className={`font-display font-medium leading-none tracking-tight ${
+                className={`font-display font-medium leading-none tracking-tight text-white ${
                   tall ? "text-3xl sm:text-5xl" : "text-2xl sm:text-4xl"
                 }`}
               >
                 {pay.amount}
               </span>
-              <span
-                className="text-[0.6875rem] uppercase tracking-[0.18em] sm:text-xs"
-                style={{ color: inkAt(0.75) }}
-              >
+              <span className="text-[0.6875rem] uppercase tracking-[0.18em] text-white/75 sm:text-xs">
                 {pay.unit}
               </span>
             </p>
@@ -212,7 +186,7 @@ export function Poster({
             /* No unit means this is the brand's own free-text line from
                before the band — a phrase, not a figure. Set quieter so a long
                one wraps instead of shouting a sentence across the poster. */
-            <p className="mt-2 text-base leading-snug sm:text-lg" style={{ color: inkAt(0.85) }}>
+            <p className="mt-2 text-base leading-snug text-white/85 sm:text-lg">
               {pay.amount}
             </p>
           ))}
@@ -222,7 +196,7 @@ export function Poster({
       <div className={`relative z-10 ${tall ? "mt-8" : "mt-5"}`}>
         {headline && (
           <p
-            className={`font-display font-medium leading-[1.1] tracking-tight ${
+            className={`font-display font-medium leading-[1.1] tracking-tight text-white ${
               tall ? "text-2xl sm:text-4xl" : "text-xl sm:text-2xl"
             }`}
           >
@@ -230,10 +204,7 @@ export function Poster({
           </p>
         )}
         {format && (
-          <p
-            className="mt-3 inline-block rounded-full border px-3 py-1 text-xs uppercase tracking-[0.14em] sm:text-sm"
-            style={{ borderColor: inkAt(0.35), color: inkAt(0.9) }}
-          >
+          <p className="mt-3 inline-block rounded-full border border-white/35 px-3 py-1 text-xs uppercase tracking-[0.14em] text-white/90 sm:text-sm">
             {format}
           </p>
         )}

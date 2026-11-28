@@ -45,13 +45,6 @@ export type BrandPalette = {
   to: string;
   /** A tint of the same hue for light surfaces. */
   wash: string;
-  /**
-   * The colour type must be set in on this wash: white for a dark one, a
-   * near-black of the same hue for a pale one. Stored rather than derived at
-   * render time so the poster never has to do colour maths, and so a wash
-   * that was checked once stays checked.
-   */
-  ink: string;
   /** The colour as the site had it, before any clamping. For the CLI to show. */
   source: string;
   /** Where it was found, e.g. `--color-primary` or `meta[theme-color]`. */
@@ -236,73 +229,24 @@ function score(c: Candidate, frequency: number): number {
   return s;
 }
 
-/** WCAG relative luminance, for deciding which ink a wash can carry. */
-function luminance(hex: string): number {
-  const ch = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const lin = ch.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
-}
-
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-/** Type on a poster is mostly large, but the caption line is not. */
-const MIN_CONTRAST = 4.0;
-
 /**
- * The brand's hue, as a wash their own type can sit on.
+ * The brand's hue, at the product's own lightness.
  *
- * Two shapes, because one does not fit every brand.
- *
- * **Dark wash, white ink** — the original, and what the six hand-made washes
- * are: a mid tone around L 0.45-0.55 falling to a near-black of the same hue.
- *
- * **Light wash, dark ink** — for a brand whose colour is pale. Clamping those
- * into the dark band is what turned Pink Palm Puff's three pinks (#ff979a,
- * #ee8284, #ffc9cb) into the same brick red, two hex digits apart: the hue
- * survived and the thing that made them pink did not. Their real colour is
- * 2.07:1 against white — unreadable — and 8:1 against a dark ink. So the
- * colour stays and the type changes, which is the only way to have both.
- *
- * The ink is the hue at near-black rather than flat black, so it reads as
- * part of the same poster, and the dark end of the wash is kept light enough
- * that the ink still works at the bottom of the card.
- *
- * Either way the result is checked, not assumed: if the ink a shape implies
- * cannot clear MIN_CONTRAST against both ends, the other shape is used.
+ * The six hand-made washes all sit in a narrow band — a mid tone around
+ * L 0.45-0.55 falling to a near-black of the same hue around L 0.13-0.20 —
+ * and that band is what makes white type readable on all of them. A brand
+ * colour is pulled into it rather than used raw.
  */
 function washFrom(c: HSL, raw: string, found: string, seen: number): BrandPalette {
-  const wash = hslToHex({ h: c.h, s: clamp(c.s - 0.05, 0.12, 0.3), l: 0.92 });
-  const base = { wash, source: raw, found, seen };
-
-  const dark = (() => {
-    const s = clamp(c.s, 0.22, 0.52);
-    return {
-      from: hslToHex({ h: c.h, s, l: clamp(c.l, 0.42, 0.56) }),
-      to: hslToHex({ h: c.h, s: clamp(s + 0.1, 0.3, 0.65), l: 0.16 }),
-      ink: "#ffffff",
-    };
-  })();
-
-  // Pale enough that white would be lost on it.
-  if (c.l >= 0.62) {
-    const s = clamp(c.s, 0.3, 0.92);
-    const light = {
-      from: hslToHex({ h: c.h, s, l: clamp(c.l, 0.7, 0.86) }),
-      to: hslToHex({ h: c.h, s, l: clamp(c.l - 0.2, 0.54, 0.68) }),
-      ink: hslToHex({ h: c.h, s: 0.4, l: 0.12 }),
-    };
-    if (
-      contrast(light.ink, light.from) >= MIN_CONTRAST &&
-      contrast(light.ink, light.to) >= MIN_CONTRAST
-    ) {
-      return { ...base, ...light };
-    }
-  }
-
-  return { ...base, ...dark };
+  const s = clamp(c.s, 0.22, 0.52);
+  return {
+    from: hslToHex({ h: c.h, s, l: clamp(c.l, 0.42, 0.56) }),
+    to: hslToHex({ h: c.h, s: clamp(s + 0.1, 0.3, 0.65), l: 0.16 }),
+    wash: hslToHex({ h: c.h, s: clamp(s - 0.05, 0.12, 0.3), l: 0.92 }),
+    source: raw,
+    found,
+    seen,
+  };
 }
 
 export function extractPalette(
