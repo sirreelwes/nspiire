@@ -6,6 +6,7 @@ import {
   creatorIdentity,
   handleFromProfileLink,
   proveHandle,
+  provenFirst,
 } from "./identity.ts";
 
 const NOW = new Date("2026-11-28T00:00:00Z");
@@ -115,4 +116,29 @@ test("creatorIdentity: the vouch is reported separately, never folded in", () =>
     }),
     { proven: false, vouched: false },
   );
+});
+
+test("provenFirst: the proven account is the one a surface shows", () => {
+  // The pair an impostor leaves behind: the handle they claimed, and the
+  // account that actually authorized. Every page renders socials[0].
+  const claim = { handle: "realcreator", verifiedAt: null, verifiedHandle: null };
+  const proven = { handle: "theirown", verifiedAt: NOW, verifiedHandle: "theirown" };
+  assert.deepEqual(provenFirst([claim, proven])[0], proven);
+  assert.deepEqual(provenFirst([proven, claim])[0], proven);
+});
+
+test("provenFirst: with nothing proven, the query's order stands", () => {
+  const a = { handle: "a", verifiedAt: null, verifiedHandle: null };
+  const b = { handle: "b", verifiedAt: null, verifiedHandle: null };
+  assert.deepEqual(provenFirst([a, b]).map((x) => x.handle), ["a", "b"]);
+  // And it does not mutate what it was given.
+  const given = [b, a];
+  provenFirst(given);
+  assert.deepEqual(given.map((x) => x.handle), ["b", "a"]);
+});
+
+test("provenFirst: a token on the wrong account does not win the slot", () => {
+  const claimWithToken = { handle: "realcreator", verifiedAt: NOW, verifiedHandle: "someoneelse" };
+  const honest = { handle: "smaller", verifiedAt: NOW, verifiedHandle: "smaller" };
+  assert.deepEqual(provenFirst([claimWithToken, honest])[0], honest);
 });

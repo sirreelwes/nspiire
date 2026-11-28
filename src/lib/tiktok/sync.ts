@@ -139,14 +139,7 @@ export async function syncAccount(accountId: string): Promise<SyncResult> {
     // disagrees with the claim, which is a state the console shows and a
     // person resolves. Losing the metrics over a label would be the worse
     // trade.
-    if (
-      !renamed ||
-      typeof e !== "object" ||
-      e === null ||
-      (e as { code?: string }).code !== "P2002"
-    ) {
-      throw e;
-    }
+    if (!renamed || !isUniqueViolation(e)) throw e;
     account = await prisma.socialAccount.update({
       where: { id: accountId },
       data,
@@ -160,6 +153,20 @@ export async function syncAccount(accountId: string): Promise<SyncResult> {
     sampleSize: metrics.sampleSize,
     engagementRateByFollowers: metrics.engagementRateByFollowers,
   };
+}
+
+/**
+ * Postgres said this row would duplicate a unique index.
+ *
+ * Three call sites below care, and all three mean the same thing by it: the
+ * TikTok account that just authorized is already proven on some other row.
+ * Since 20261129000000 that index covers proven rows only, so this is never
+ * two people merely claiming the same handle — that is allowed now.
+ */
+function isUniqueViolation(e: unknown): boolean {
+  return (
+    typeof e === "object" && e !== null && (e as { code?: string }).code === "P2002"
+  );
 }
 
 /**
@@ -252,14 +259,7 @@ export async function linkConnection(
         data: renamed ? { ...data, handle: actual } : data,
       });
     } catch (e) {
-      if (
-        !renamed ||
-        typeof e !== "object" ||
-        e === null ||
-        (e as { code?: string }).code !== "P2002"
-      ) {
-        throw e;
-      }
+      if (!renamed || !isUniqueViolation(e)) throw e;
       await prisma.socialAccount.update({ where: { id: byOpenId.id }, data });
       return settled(byOpenId.id, byOpenId.handle);
     }
@@ -279,7 +279,17 @@ export async function linkConnection(
       },
     });
     if (claiming) {
-      await prisma.socialAccount.update({ where: { id: claiming.id }, data });
+      try {
+        await prisma.socialAccount.update({ where: { id: claiming.id }, data });
+      } catch (e) {
+        // The proven-handle index (see migrations/20261129000000) only binds
+        // rows that are proven, so writing the proof is the moment a claim can
+        // collide — with a row on ANOTHER creator that already proved this
+        // same account. Two creator rows cannot both hold one TikTok account,
+        // and a second token is not a reason to take it off the first.
+        if (isUniqueViolation(e)) return { outcome: "taken", actual };
+        throw e;
+      }
       return { outcome: "proven", accountId: claiming.id, handle: actual };
     }
   }
@@ -325,13 +335,7 @@ export async function linkConnection(
     // loud rather than swallowed, because the two ways to get here are an
     // operator who typed the account in twice and a genuine collision worth
     // looking at.
-    if (
-      typeof e === "object" &&
-      e !== null &&
-      (e as { code?: string }).code === "P2002"
-    ) {
-      return { outcome: "taken", actual };
-    }
+    if (isUniqueViolation(e)) return { outcome: "taken", actual };
     throw e;
   }
 }

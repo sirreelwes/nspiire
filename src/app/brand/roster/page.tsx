@@ -5,6 +5,7 @@ import { FIELD } from "@/components/console-ui";
 import { prisma } from "@/lib/prisma";
 import { requireActiveBrand } from "@/lib/auth/brand";
 import { formatCount, formatRate, parseMetrics } from "@/lib/creators/metrics";
+import { accountIsProven, provenFirst } from "@/lib/tiktok/identity";
 import { brandExpressInterest, brandSignOut } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -97,6 +98,14 @@ export default async function RosterPage() {
         </p>
       )}
 
+      {creators.some((c) => !provenFirst(c.socials).some(accountIsProven)) && (
+        <p className="mt-3 text-base leading-snug text-[var(--ink-soft)]">
+          Where a handle reads “unconfirmed”, the platform has not yet told us
+          that account belongs to the person on this roster. Nspiire does not
+          pay anybody out against an unconfirmed handle.
+        </p>
+      )}
+
       <ul className="mt-8 flex flex-col gap-4">
         {creators.length === 0 && (
           <li className="rounded-xl border border-[var(--line)] px-5 py-4 text-base text-[var(--ink-soft)]">
@@ -104,7 +113,7 @@ export default async function RosterPage() {
           </li>
         )}
         {creators.map((c) => {
-          const s = c.socials[0];
+          const s = provenFirst(c.socials)[0];
           const m = parseMetrics(s?.metrics);
           const interest = byCreator.get(c.id);
           const first = c.name.split(" ")[0];
@@ -118,7 +127,17 @@ export default async function RosterPage() {
                 <span className="text-lg font-medium">{c.name}</span>
                 {s && (
                   <span className="text-sm text-[var(--ink-soft)]">
-                    @{s.handle} · {formatCount(s.followerCount)} followers
+                    @{s.handle}
+                    {/* The handle is what a brand decides on, so a handle
+                        nobody has confirmed must not arrive here looking like
+                        one that has been. Said in the same breath as the
+                        handle rather than as a badge somewhere else, because
+                        a caveat a reader has to go and find is a caveat that
+                        does not count. */}
+                    {!accountIsProven(s) && (
+                      <span className="text-[var(--ink-soft)]"> (unconfirmed)</span>
+                    )}{" "}
+                    · {formatCount(s.followerCount)} followers
                   </span>
                 )}
               </div>

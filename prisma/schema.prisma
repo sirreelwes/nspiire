@@ -192,7 +192,27 @@ model SocialAccount {
   verifiedAt     DateTime?
   verifiedHandle String?
 
-  @@unique([platform, handle])
+  /// NO unique constraint on [platform, handle] — that is deliberate, and the
+  /// index that replaces it is raw SQL this schema cannot express.
+  ///
+  /// A unique claim rewarded whoever typed first. The impostor who registered
+  /// @bigname owned that string for good, and the real creator arriving later
+  /// was told their own handle was taken — a squat with no way out but an
+  /// operator editing rows by hand.
+  ///
+  /// Uniqueness now applies only to accounts the platform has confirmed:
+  ///
+  ///   CREATE UNIQUE INDEX "SocialAccount_platform_proven_handle_key"
+  ///     ON "SocialAccount" ("platform", lower("handle"))
+  ///     WHERE "verifiedAt" IS NOT NULL
+  ///       AND lower("verifiedHandle") = lower("handle");
+  ///
+  /// See migrations/20261129000000_proven_handle_unique. Two people may claim
+  /// the same handle; only one can prove it, and proving it is what makes it
+  /// theirs. Prisma has no syntax for a partial index, so there is no
+  /// findUnique on this pair — callers use findFirst and say which rows they
+  /// mean. Postgres enforces the rest.
+  @@index([platform, handle])
   @@index([creatorId])
 }
 

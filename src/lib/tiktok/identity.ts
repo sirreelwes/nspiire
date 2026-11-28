@@ -141,3 +141,25 @@ export function creatorIdentity(creator: {
     vouched: Boolean(creator.identityVouchedAt),
   };
 }
+
+/** The shape every surface needs to decide whether to believe a handle. */
+export interface ProvableAccount {
+  handle: string;
+  verifiedAt: Date | null;
+  verifiedHandle: string | null;
+}
+
+/**
+ * The creator's accounts, proven ones first.
+ *
+ * Every surface in this app renders `socials[0]`, which was harmless while a
+ * creator had one row. They can now have two — the handle they claimed and the
+ * account that actually authorized, when those turned out to differ — so the
+ * order decides which one a brand is shown. Proven first, always.
+ *
+ * A stable sort on one boolean, so accounts that are alike keep the order the
+ * query gave them.
+ */
+export function provenFirst<T extends ProvableAccount>(socials: T[]): T[] {
+  return [...socials].sort((a, b) => Number(accountIsProven(b)) - Number(accountIsProven(a)));
+}

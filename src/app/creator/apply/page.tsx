@@ -15,7 +15,10 @@ const MESSAGES: Record<string, string> = {
   email: "Enter an email you actually read.",
   short: "Use at least 12 characters.",
   exists: "There's already an account on that email — sign in instead.",
-  handle: "That account is already on Nspiire. Sign in, or email us if it's yours.",
+  // Only ever shown when somebody has CONNECTED that account, not merely
+  // typed it — a claim no longer locks anybody out. See creatorApply.
+  handle:
+    "Somebody has already connected that account here. Sign in, or email us if it's yours.",
   // One message for every bot check, never the name of the one that fired —
   // telling a machine which field caught it is a free lesson in what to leave
   // alone next time. Same rule as /brand/apply.

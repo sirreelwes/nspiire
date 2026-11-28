@@ -6,6 +6,11 @@ import { requireBrandAccount } from "@/lib/auth/brand";
 import { formatMoney, parseTerms } from "@/lib/deals/terms";
 import { readVerification, verdictLine } from "@/lib/content/verify";
 import { dealSplit, describeFee } from "@/lib/money/funding";
+import {
+  accountIsProven,
+  provenFirst,
+  type ProvableAccount,
+} from "@/lib/tiktok/identity";
 import { acceptCut, fundDeal, requestChanges } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -46,9 +51,16 @@ export default async function BrandReviewPage(props: PageProps<"/brand/review">)
                 select: {
                   name: true,
                   socials: {
-                    select: { handle: true },
+                    // No `take: 1`: the biggest account is not necessarily
+                    // the proven one, and provenFirst() needs the set to
+                    // choose from. See lib/tiktok/identity.ts.
+                    select: {
+                      handle: true,
+                      verifiedAt: true,
+                      verifiedHandle: true,
+                      followerCount: true,
+                    },
                     orderBy: { followerCount: "desc" },
-                    take: 1,
                   },
                 },
               },
@@ -216,7 +228,7 @@ export default async function BrandReviewPage(props: PageProps<"/brand/review">)
             <div key={r.latest.id} className={card}>
               <Who
                 name={r.latest.deal.creator.name}
-                handle={r.latest.deal.creator.socials[0]?.handle}
+                socials={r.latest.deal.creator.socials}
                 money={formatMoney(r.terms.amountCents, r.terms.currency)}
               />
               <p className="mt-3 text-base leading-snug">
@@ -277,7 +289,7 @@ export default async function BrandReviewPage(props: PageProps<"/brand/review">)
             <div key={r.latest.id} className={card}>
               <Who
                 name={r.latest.deal.creator.name}
-                handle={r.latest.deal.creator.socials[0]?.handle}
+                socials={r.latest.deal.creator.socials}
                 money={formatMoney(r.terms.amountCents, r.terms.currency)}
               />
               <p className="mt-3 text-base leading-snug text-neutral-500">
@@ -298,7 +310,7 @@ export default async function BrandReviewPage(props: PageProps<"/brand/review">)
             <div key={r.latest.id} className={card}>
               <Who
                 name={r.latest.deal.creator.name}
-                handle={r.latest.deal.creator.socials[0]?.handle}
+                socials={r.latest.deal.creator.socials}
                 money={formatMoney(r.terms.amountCents, r.terms.currency)}
               />
               {r.latest.reviewNote && (
@@ -320,7 +332,7 @@ export default async function BrandReviewPage(props: PageProps<"/brand/review">)
             <div key={r.latest.id} className={card}>
               <Who
                 name={r.latest.deal.creator.name}
-                handle={r.latest.deal.creator.socials[0]?.handle}
+                socials={r.latest.deal.creator.socials}
                 money={formatMoney(r.terms.amountCents, r.terms.currency)}
               />
               <p className="mt-3 text-base leading-snug">
@@ -366,18 +378,23 @@ function Notice({ children }: { children: React.ReactNode }) {
 
 function Who({
   name,
-  handle,
+  socials,
   money,
 }: {
   name: string;
-  handle?: string;
+  socials: ProvableAccount[];
   money: string;
 }) {
+  const account = provenFirst(socials)[0];
   return (
     <p className="font-display text-xl font-medium leading-tight">
       {name}
       <span className="text-neutral-500">
-        {handle ? ` · @${handle.replace(/^@/, "")}` : ""}
+        {account ? ` · @${account.handle.replace(/^@/, "")}` : ""}
+        {/* Accepting a cut is what releases the money, so this is the last
+            surface before payment — and the last place worth saying that
+            nobody has confirmed the account. */}
+        {account && !accountIsProven(account) ? " (unconfirmed)" : ""}
         {money ? ` · ${money}` : ""}
       </span>
     </p>

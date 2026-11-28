@@ -109,16 +109,30 @@ export async function creatorApply(form: FormData): Promise<void> {
   if (await prisma.creator.findUnique({ where: { email } })) {
     redirect("/creator/apply?error=exists");
   }
-  // The handle is unique per platform, so a second application for the same
-  // account is caught here rather than by a 500 out of the insert. It is also
-  // the honest answer: that account is already on Nspiire, whoever holds it.
-  if (
-    await prisma.socialAccount.findUnique({
-      where: { platform_handle: { platform, handle } },
-    })
-  ) {
-    redirect("/creator/apply?error=handle");
-  }
+  // Refused only when somebody has PROVEN this account — not merely claimed
+  // it.
+  //
+  // This check used to be a findUnique on [platform, handle], which turned the
+  // first person to type a handle into its owner: an impostor who registered
+  // @bigname held it for good, and the real creator was told their own account
+  // was already on Nspiire. The claim is worth nothing until the platform
+  // confirms it (see lib/tiktok/identity.ts), so a claim must not be able to
+  // lock anybody out. Two people may apply with the same handle; only one of
+  // them can connect the account, and that is who gets it.
+  //
+  // Case-insensitively, and matched against verifiedHandle rather than handle,
+  // because what makes a row authoritative is what the platform said — the
+  // same pair accountIsProven() compares.
+  const provenElsewhere = await prisma.socialAccount.findFirst({
+    where: {
+      platform,
+      verifiedAt: { not: null },
+      verifiedHandle: { equals: handle, mode: "insensitive" },
+      handle: { equals: handle, mode: "insensitive" },
+    },
+    select: { id: true },
+  });
+  if (provenElsewhere) redirect("/creator/apply?error=handle");
 
   const creator = await prisma.creator.create({
     data: {

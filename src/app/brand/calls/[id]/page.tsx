@@ -6,6 +6,7 @@ import { ConsoleSubmit, OUTLINE } from "@/components/Console";
 import { prisma } from "@/lib/prisma";
 import { requireBrandAccount } from "@/lib/auth/brand";
 import { formatCount, formatRate, parseMetrics } from "@/lib/creators/metrics";
+import { accountIsProven, provenFirst } from "@/lib/tiktok/identity";
 import { callMeta, closesIn, posterSeed, spotsLine } from "@/lib/calls/poster";
 import { payLine, payParts, payPartsForPlatforms } from "@/lib/calls/match";
 import { parsePayByPlatform, payBand, payForPlatforms } from "@/lib/calls/band";
@@ -590,10 +591,16 @@ function castMember(a: {
   creator: {
     id: string;
     name: string;
-    socials: { handle: string; followerCount: number | null; metrics: unknown }[];
+    socials: {
+      handle: string;
+      followerCount: number | null;
+      metrics: unknown;
+      verifiedAt: Date | null;
+      verifiedHandle: string | null;
+    }[];
   };
 }): CastMember {
-  const s = a.creator.socials[0];
+  const s = provenFirst(a.creator.socials)[0];
   const m = parseMetrics(s?.metrics);
   return {
     creatorId: a.creator.id,
@@ -704,10 +711,12 @@ function Who({
       handle: string;
       followerCount: number | null;
       metrics: unknown;
+      verifiedAt: Date | null;
+      verifiedHandle: string | null;
     }[];
   };
 }) {
-  const s = creator.socials[0];
+  const s = provenFirst(creator.socials)[0];
   const m = parseMetrics(s?.metrics);
   const facts = [
     creator.niche,
@@ -726,7 +735,16 @@ function Who({
     <div>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-display text-xl font-medium">{creator.name}</span>
-        {s && <span className="text-base text-[var(--ink-soft)]">@{s.handle}</span>}
+        {s && (
+          <span className="text-base text-[var(--ink-soft)]">
+            @{s.handle}
+            {/* An applicant is somebody a brand is about to pick and pay, so
+                an unconfirmed handle says so here rather than nowhere. The
+                platform has not told us this account is theirs; the money
+                gate in lib/money/funding.ts refuses a release until it has. */}
+            {!accountIsProven(s) && " (unconfirmed)"}
+          </span>
+        )}
       </div>
       {facts.length > 0 && (
         <p className="mt-1 text-base text-[var(--ink-soft)]">{facts.join("  ·  ")}</p>

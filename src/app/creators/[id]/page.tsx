@@ -26,7 +26,7 @@ import {
   vouchForCreator,
   withdrawCreatorVouch,
 } from "@/app/creators/actions";
-import { accountIsProven, creatorIdentity } from "@/lib/tiktok/identity";
+import { accountIsProven, creatorIdentity, provenFirst } from "@/lib/tiktok/identity";
 import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
@@ -70,13 +70,7 @@ export default async function CreatorPage(props: PageProps<"/creators/[id]">) {
 
   const guardrails = parseGuardrails(creator.guardrails);
   const who = creatorIdentity(creator);
-  // Proven accounts first. A connection whose @username did not match the
-  // typed handle leaves the creator holding two rows — the claim and the
-  // account that actually authorized — and this page renders socials[0]
-  // everywhere, so the order decides which one the operator is shown.
-  const socials = [...creator.socials].sort(
-    (a, b) => Number(accountIsProven(b)) - Number(accountIsProven(a)),
-  );
+  const socials = provenFirst(creator.socials);
   const primary = socials[0];
   // Onboarding writes followerCount to its own column and leaves metrics empty,
   // so fall back to the column rather than showing a dash for a number we have.
