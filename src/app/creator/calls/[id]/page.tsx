@@ -45,7 +45,7 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
   const call = await prisma.call.findUnique({
     where: { id },
     include: {
-      brandAccount: { select: { companyName: true, website: true, brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true } } } },
+      brandAccount: { select: { companyName: true, website: true, brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true, themeInk: true } } } },
       brief: { select: { artistName: true, trackUrl: true, mood: true } },
       _count: { select: { applications: { where: { status: "CHOSEN" } } } },
       // This creator's own hand, and only theirs.

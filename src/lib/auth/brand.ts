@@ -87,6 +87,7 @@ export async function requireBrandAccount() {
           themeFrom: true,
           themeTo: true,
           themeWash: true,
+          themeInk: true,
         },
       },
     },

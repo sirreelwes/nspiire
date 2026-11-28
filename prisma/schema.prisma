@@ -191,6 +191,11 @@ model Brand {
   themeFrom     String?
   themeTo       String?
   themeWash     String?
+  /// The colour type is set in on this wash — white on a dark one, a
+  /// near-black of the brand's own hue on a pale one. Stored because the
+  /// choice was contrast-checked when the colour was taken, and a reader
+  /// re-deriving it is a reader who can get it wrong.
+  themeInk      String?
   /// What it was taken from, e.g. `--color-accent #6b0f0f`. Kept so a person
   /// can judge whether the colour is really theirs without re-fetching.
   themeSource   String?

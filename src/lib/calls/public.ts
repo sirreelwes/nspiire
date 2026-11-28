@@ -16,7 +16,7 @@ export function publicCallWhere(now: Date = new Date()) {
 }
 
 export const publicCallInclude = {
-  brandAccount: { select: { companyName: true, brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true } } } },
+  brandAccount: { select: { companyName: true, brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true, themeInk: true } } } },
   brief: { select: { artistName: true, trackUrl: true } },
   _count: { select: { applications: { where: { status: "CHOSEN" as const } } } },
 };

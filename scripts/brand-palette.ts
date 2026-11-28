@@ -130,6 +130,7 @@ try {
       themeFrom: chosen.from,
       themeTo: chosen.to,
       themeWash: chosen.wash,
+      themeInk: chosen.ink,
       themeSource: `--${chosen.found} ${chosen.source}`,
       themeFetchedAt: new Date(),
     },

@@ -18,19 +18,26 @@ import { payLine } from "@/lib/calls/match";
 export type Poster = {
   /** Top-left of the wash. */
   from: string;
-  /** Bottom-right — the dark end, where the type sits. */
+  /** Bottom-right — the far end, where the type sits. */
   to: string;
   /** A tint of the same hue for light surfaces (chips, rules). */
   wash: string;
+  /**
+   * The colour type is set in on this wash. White for all six generated
+   * washes, which are dark by construction; a brand that brought a pale
+   * colour of its own brings a near-black ink with it instead, because its
+   * colour is the thing worth keeping and white on it cannot be read.
+   */
+  ink: string;
 };
 
 const POSTERS: readonly Poster[] = [
-  { from: "#d98149", to: "#6d2a11", wash: "#f6e6da" }, // clay
-  { from: "#8a9460", to: "#2b351e", wash: "#e9ecdd" }, // olive
-  { from: "#6a7bb0", to: "#1d2342", wash: "#e2e6f2" }, // indigo
-  { from: "#a86a8c", to: "#38182f", wash: "#f2e3eb" }, // plum
-  { from: "#d4ae7c", to: "#63411a", wash: "#f6ecda" }, // sand
-  { from: "#5f9b93", to: "#133029", wash: "#dfecea" }, // sea
+  { from: "#d98149", to: "#6d2a11", wash: "#f6e6da", ink: "#ffffff" }, // clay
+  { from: "#8a9460", to: "#2b351e", wash: "#e9ecdd", ink: "#ffffff" }, // olive
+  { from: "#6a7bb0", to: "#1d2342", wash: "#e2e6f2", ink: "#ffffff" }, // indigo
+  { from: "#a86a8c", to: "#38182f", wash: "#f2e3eb", ink: "#ffffff" }, // plum
+  { from: "#d4ae7c", to: "#63411a", wash: "#f6ecda", ink: "#ffffff" }, // sand
+  { from: "#5f9b93", to: "#133029", wash: "#dfecea", ink: "#ffffff" }, // sea
 ];
 
 /** FNV-1a. Small, stable, and not a hash anything depends on for secrecy. */
@@ -51,6 +58,7 @@ export type BrandWash = {
   themeFrom?: string | null;
   themeTo?: string | null;
   themeWash?: string | null;
+  themeInk?: string | null;
 };
 
 /** A brand's stored colour as a wash, or null if they have not got one. */
@@ -60,6 +68,9 @@ export function brandPoster(brand: BrandWash | null | undefined): Poster | null 
     from: brand.themeFrom,
     to: brand.themeTo,
     wash: brand.themeWash ?? brand.themeFrom,
+    // Null for any colour stored before the ink column existed, and those
+    // were all dark washes carrying white.
+    ink: brand.themeInk ?? "#ffffff",
   };
 }
 
