@@ -155,13 +155,13 @@ export default async function BrandCallPage(
         <Poster
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
-          overline={call.vibe}
+          headline={call.title}
           format={call.format}
           pay={payParts(call)}
           tall
         />
         <div className="px-6 py-7 sm:px-8">
-          <h1 className="font-display text-3xl font-medium leading-tight tracking-tight sm:text-4xl">
+          <h1 className="sr-only">
             {call.title}
           </h1>
           <p className="mt-4 text-lg leading-snug text-[var(--ink)]">
