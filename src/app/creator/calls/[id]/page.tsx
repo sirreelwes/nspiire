@@ -15,9 +15,14 @@ import {
 } from "@/lib/calls/match";
 import { lookbookHost, normalizeLookbookUrl } from "@/lib/calls/lookbook";
 import {
+  MEMBERSHIP_CONTACT,
+  TIER_LABELS,
+  canSeeCall,
   effectiveRequirements,
+  membershipPrice,
   platformLabel,
   requirementsLine,
+  seesFullBrief,
   shortfalls,
 } from "@/lib/creators/standing";
 import { raiseHand, withdrawHand } from "../actions";
@@ -56,6 +61,17 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
   if (!call || call.status === "PENDING" || call.status === "DECLINED") notFound();
 
   const mine = call.applications[0] ?? null;
+
+  // A call its brand limited to qualified creators is a 404 to anyone under
+  // its requirement — the same answer as a call that doesn't exist, so the
+  // URL can't be used to read it. Unless they already have a hand on it:
+  // their own application never disappears from under them.
+  if (mine == null && !canSeeCall(call, creator.audience)) notFound();
+
+  // Free reads the headline; Paid and Pro read the brief. A creator with a
+  // hand already on the call reads it whatever they are on now — they put
+  // themselves forward for this work and must be able to see what it is.
+  const full = seesFullBrief(creator.tier) || mine != null;
   const closed = isClosed(call);
   const spots = spotsLine(call.spots, call._count.applications);
   const closes = closesIn(call.closesAt);
@@ -85,7 +101,9 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
   // No "It pays" row: the figure is on the poster above, set large. Saying it
   // again in a grey definition list is how it got easy to miss in the first
   // place.
-  const facts: [string, string][] = [
+  const facts: [string, string][] = !full
+    ? [["Followers needed", requirementsLine(requirements)]]
+    : [
     ...(call.format ? ([["Format", call.format]] as [string, string][]) : []),
     ...(call.postingWindow
       ? ([["When", call.postingWindow]] as [string, string][])
@@ -93,7 +111,7 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
     ...(spots ? ([["Spots", spots]] as [string, string][]) : []),
     // What it takes to answer, said in the facts and not only in the refusal.
     // A creator who clears it should still see what the brand asked for.
-    ["Needs", requirementsLine(requirements)],
+    ["Followers needed", requirementsLine(requirements)],
   ];
 
   return (
@@ -132,7 +150,7 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
         {call.looking}
       </p>
 
-      {call.deliverables && (
+      {full && call.deliverables && (
         <p className="mt-5 text-lg leading-snug text-neutral-500">
           {call.deliverables}
         </p>
@@ -144,7 +162,7 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
           reviewed against, so a creator should open it before deciding. The
           host is named: a creator should see where a link goes before they
           follow it out of the app. */}
-      {lookbook && (
+      {full && lookbook && (
         <p className="mt-5 text-lg leading-snug text-neutral-500">
           See the pieces at{" "}
           <a
@@ -159,7 +177,7 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
         </p>
       )}
 
-      {call.brief && (
+      {full && call.brief && (
         <p className="mt-5 text-lg leading-snug text-neutral-500">
           The song is {call.brief.artistName}&apos;s
           {call.brief.mood ? ` — “${call.brief.mood}”` : ""}.{" "}
@@ -268,8 +286,8 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
               ))}
             </ul>
             <p className="mt-4 text-base leading-snug text-neutral-500">
-              Nothing here is closed to you — you read every open call, and the
-              numbers on your account are what move this. If one of these is
+              You can still read it, and the numbers on your account are what
+              move this. If one of these is
               out of date, update it and come back.
             </p>
             <div className="mt-5">
@@ -277,6 +295,29 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
                 See what else is open
               </Link>
             </div>
+          </div>
+        ) : !full ? (
+          /* Free, and the audience is there. What paying gets them on THIS
+             call, said against this call — the brief and the hand — rather
+             than a generic pricing table. */
+          <div className="rounded-2xl border border-[var(--logo-accent)] px-6 py-6">
+            <p className="font-display text-2xl font-medium">
+              Upgrade to see the full brief.
+            </p>
+            <p className="mt-2 text-lg leading-snug text-neutral-500">
+              You&apos;re on {TIER_LABELS[creator.tier]}, which shows the
+              headline, the pay and the audience. Paid ({membershipPrice()} a
+              month) shows what {call.brandAccount.companyName} needs from you, the
+              dates and the spots — and lets you put your hand up for it.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Link href="/creator/membership" className={arch("primary", "md")}>
+                See memberships
+              </Link>
+            </div>
+            <p className="mt-4 text-sm text-neutral-500">
+              Questions: {MEMBERSHIP_CONTACT}
+            </p>
           </div>
         ) : (
           <form action={raiseHand}>

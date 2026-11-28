@@ -35,9 +35,9 @@ import { looksRelevant } from "@/lib/calls/poster";
 import { floorLine, lowestFloor, reachesFloor } from "@/lib/calls/match";
 import { parseGuardrails } from "@/lib/deals/guardrails";
 import {
-  BILLING_OPEN,
   HOUSE_LINE,
   bestAccount,
+  canSeeCall,
   membershipPrice,
   platformLabel,
 } from "@/lib/creators/standing";
@@ -206,7 +206,11 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
   // creator's own floor. It has to be the same set here, or the greeting
   // counts calls that the feed then doesn't show and the number reads as a
   // bug. Everything below counts `reachable`, never `openCalls`.
-  const reachable = openCalls.filter((c) => reachesFloor(c, creator.guardrails));
+  // And the brand's own limit: a call kept for qualified creators is not
+  // counted for someone it isn't shown to.
+  const reachable = openCalls
+    .filter((c) => canSeeCall(c, creator.audience))
+    .filter((c) => reachesFloor(c, creator.guardrails));
 
   // The card, as rows, so "what you'll take" can be shown and edited. Rate
   // card and floors are two Json maps keyed the same way; a format in one and
@@ -702,10 +706,9 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
           <Section title="Your membership">
             <div className="rounded-xl border border-neutral-200 px-5 py-5 dark:border-neutral-800">
               <p className="text-base leading-snug text-neutral-600 dark:text-neutral-300">
-                {creator.standing === "FREE_BY_REACH" ? (
+                {creator.tier === "PRO" ? (
                   <>
-                    Free, and nothing to set up — Nspiire is free with{" "}
-                    {HOUSE_LINE}
+                    Pro, and free — that comes with {HOUSE_LINE}
                     {membershipBest?.followerCount != null && (
                       <>
                         , and you have{" "}
@@ -715,23 +718,16 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                     )}
                     .
                   </>
-                ) : creator.standing === "PAID" ? (
+                ) : creator.tier === "PAID" ? (
                   <>
-                    Paid up. Membership is {membershipPrice()} a month while
-                    your accounts are under {HOUSE_LINE} — clear that line and
-                    it goes back to free.
-                  </>
-                ) : BILLING_OPEN ? (
-                  <>
-                    Your accounts are under {HOUSE_LINE}, so membership is{" "}
-                    {membershipPrice()} a month.
+                    Paid, {membershipPrice()} a month — the full brief on every
+                    call. Clear {HOUSE_LINE} and you&apos;re Pro, which is free.
                   </>
                 ) : (
                   <>
-                    Your accounts are under {HOUSE_LINE}, so membership will be{" "}
-                    {membershipPrice()} a month — but we haven&apos;t opened
-                    subscriptions yet, so there is nothing to pay and nothing
-                    is missing.
+                    Free — you can browse every public call and what it pays.
+                    Paid ({membershipPrice()} a month) opens the full brief and
+                    your hand; {HOUSE_LINE} makes you Pro, for free.
                   </>
                 )}
               </p>

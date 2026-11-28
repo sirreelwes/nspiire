@@ -96,7 +96,7 @@ model Creator {
   ///
   /// Paid access through this moment, or null for a creator who has never
   /// paid. Audience is the other way in and is deliberately NOT stored here:
-  /// it is derived from the socials every time, by standingOf() in
+  /// it is derived from the socials every time, by tierOf() in
   /// lib/creators/standing.ts, because a cached answer to "are they big
   /// enough" is a cached answer that goes stale the week someone grows.
   ///
@@ -104,7 +104,8 @@ model Creator {
   /// from that moment whatever is in here, and nothing cancels their
   /// subscription on their behalf.
   ///
-  /// Nothing writes it yet — there is no checkout. See BILLING_OPEN.
+  /// In date and under the line, the creator is on Paid (see tierOf()). No
+  /// checkout writes it yet — an operator sets it by hand. See BILLING_OPEN.
   membershipPaidUntil DateTime?
 
   createdAt     DateTime @default(now())
@@ -748,6 +749,14 @@ model Call {
   /// difference between a product that is thin and one that is shut.
   requirements Json @default("{}")
 
+  /// Who may SEE the call. PUBLIC: anyone, including visitors browsing
+  /// /campaigns with no account. QUALIFIED: only signed-in creators who meet
+  /// `requirements` above — see canSeeCall() in lib/creators/standing.ts.
+  ///
+  /// The brand's choice, per call. How much of a visible call a creator can
+  /// read is their membership's business (Tier), not this column's.
+  visibility CallVisibility @default(PUBLIC)
+
   status   CallStatus @default(PENDING)
   /// After this, the call stops taking hands. Null means open until closed.
   closesAt DateTime?
@@ -760,6 +769,13 @@ model Call {
 
   @@index([status, createdAt])
   @@index([brandAccountId])
+}
+
+enum CallVisibility {
+  /// Anyone on the app, and the public /campaigns feed.
+  PUBLIC
+  /// Only creators who meet the call's own audience requirement.
+  QUALIFIED
 }
 
 enum CallStatus {

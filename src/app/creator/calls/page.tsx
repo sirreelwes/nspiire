@@ -6,10 +6,14 @@ import { prisma } from "@/lib/prisma";
 import { requireCreator } from "@/lib/auth/creator";
 import { looksRelevant } from "@/lib/calls/poster";
 import { floorLine, lowestFloor, reachesFloor } from "@/lib/calls/match";
+import { byProminence } from "@/lib/calls/prominence";
 import {
+  TIER_LABELS,
+  canSeeCall,
   effectiveRequirements,
   meetsRequirements,
   requirementsLine,
+  seesFullBrief,
 } from "@/lib/creators/standing";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +35,11 @@ export const dynamic = "force-dynamic";
  * named — a feed that quietly thins out is a feed you can't trust. Hands
  * already raised are never filtered: their own yes outranks it.
  *
- * A call whose audience requirement this creator does not meet is NOT
+ * The other thing NOT here is a call its brand limited to qualified creators,
+ * when this creator doesn't meet that call's requirement — canSeeCall(). That
+ * is the brand's decision, not a filter of ours, so it is not counted either.
+ *
+ * A PUBLIC call whose audience requirement this creator does not meet is NOT
  * filtered. It sorts below the ones they can answer and the card says what it
  * is asking for, because the whole promise of membership is that you see the
  * demand — hiding the campaigns you are growing toward would make the product
@@ -85,7 +93,9 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
   // because the floor lives in a Json column and because one definition of
   // "clears the floor" — lib/calls/match.ts — is worth more than a faster
   // query on a feed this size.
-  const unanswered = open.filter((c) => !answered.has(c.id));
+  const unanswered = open
+    .filter((c) => canSeeCall(c, creator.audience))
+    .filter((c) => !answered.has(c.id));
   const inRange = unanswered.filter((c) => reachesFloor(c, creator.guardrails));
   const underFloor = unanswered.length - inRange.length;
   const floor = lowestFloor(creator.guardrails);
@@ -98,6 +108,7 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
       const requirements = effectiveRequirements(c.requirements);
       return {
         call: c,
+        requirement: requirementsLine(requirements),
         forYou: looksRelevant(c, creator.niche),
         // Null when they can answer it. A string when they can't, which is
         // what the card prints.
@@ -106,12 +117,14 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
           : requirementsLine(requirements),
       };
     })
-    // Answerable first, THEN relevance. A call they can act on today outranks
-    // a better-matched one they cannot, and both beat nothing.
+    // Answerable first, THEN relevance, then prominence — what it pays.
+    // A call they can act on today outranks a better-matched one they cannot,
+    // and both beat nothing.
     .sort(
       (a, b) =>
         Number(a.needs != null) - Number(b.needs != null) ||
-        Number(b.forYou) - Number(a.forYou),
+        Number(b.forYou) - Number(a.forYou) ||
+        byProminence(a.call, b.call),
     );
 
   const outOfReach = fresh.filter((f) => f.needs != null).length;
@@ -146,6 +159,24 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
         Brands saying what they&apos;re looking for. Pick the ones you want to
         be part of — nobody can reach you unless you raise your hand.
       </p>
+
+      {/* Free reads the headline of each call and not the brief, so it
+          says so once at the top rather than on every card. */}
+      {!seesFullBrief(creator.tier) && (
+        <div className="mt-6 rounded-xl border border-[var(--logo-accent)] px-5 py-4 text-base leading-snug">
+          <p>
+            You&apos;re on {TIER_LABELS[creator.tier]}: you can browse every
+            public call and what it pays.{" "}
+            <Link
+              href="/creator/membership"
+              className="underline underline-offset-4"
+            >
+              Upgrade to see full briefs and raise your hand
+            </Link>
+            .
+          </p>
+        </div>
+      )}
 
       {error === "closed" && (
         <p className="mt-6 rounded-xl border border-neutral-200 px-5 py-4 text-base leading-snug text-neutral-500 dark:border-neutral-800">
@@ -202,7 +233,7 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
           )
         ) : (
           <ul className={`${mine.length > 0 ? "mt-4" : ""} flex flex-col gap-8`}>
-            {shown.map(({ call, forYou, needs }) => (
+            {shown.map(({ call, forYou, needs, requirement }) => (
               <CallCard
                 key={call.id}
                 call={call}
@@ -210,6 +241,8 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
                 chosenCount={call._count.applications}
                 forYou={forYou}
                 needs={needs}
+                requirement={requirement}
+                qualifiedOnly={call.visibility === "QUALIFIED"}
               />
             ))}
           </ul>

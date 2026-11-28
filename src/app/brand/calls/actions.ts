@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireBrandAccount } from "@/lib/auth/brand";
 import { normalizeBand } from "@/lib/calls/match";
 import { normalizeLookbookUrl } from "@/lib/calls/lookbook";
-import { asFollowerMinimum } from "@/lib/creators/standing";
+import { asFollowerMinimum, asVisibility } from "@/lib/creators/standing";
 import { toCents } from "@/lib/deals/terms";
 
 /**
@@ -118,6 +118,9 @@ export async function publishCall(form: FormData): Promise<void> {
       // back clean is stored as no link at all.
       lookbookUrl: normalizeLookbookUrl(text(form, "lookbookUrl")),
       requirements: requirementsFrom(form),
+      // Who may see it. Anything but an explicit QUALIFIED is PUBLIC, so a
+      // form that loses the field never quietly hides a call.
+      visibility: asVisibility(text(form, "visibility")),
       // payRange is not written any more: the band says it, in numbers the
       // feed can act on. The column stays for the calls written before it.
       payMinCents: band?.minCents ?? null,
@@ -198,6 +201,9 @@ export async function updateCall(form: FormData): Promise<void> {
       deliverables: text(form, "deliverables").slice(0, 600) || null,
       lookbookUrl: normalizeLookbookUrl(text(form, "lookbookUrl")),
       requirements: requirementsFrom(form),
+      // Who may see it. Anything but an explicit QUALIFIED is PUBLIC, so a
+      // form that loses the field never quietly hides a call.
+      visibility: asVisibility(text(form, "visibility")),
       payMinCents: band?.minCents ?? null,
       payMaxCents: band?.maxCents ?? null,
       budgetCents: positive(toCents(text(form, "budget")), MAX_BUDGET_CENTS),

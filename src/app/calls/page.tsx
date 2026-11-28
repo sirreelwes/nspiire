@@ -169,6 +169,7 @@ function Card({
     deliverables: string | null;
     lookbookUrl: string | null;
     requirements: unknown;
+    visibility: string;
     spots: number | null;
     closesAt: Date | null;
     brandAccount: {
@@ -237,6 +238,9 @@ function Card({
         )}
         <p className="mt-2 text-base text-neutral-500">
           Answerable by creators with {wants}
+          {call.visibility === "QUALIFIED"
+            ? " · shown only to them"
+            : " · public, including to visitors"}
         </p>
         {(meta || spots) && (
           <p className="mt-4 text-base text-neutral-500">

@@ -143,9 +143,8 @@ export default async function CreatorApplyPage(
             className={field}
           />
           <span className="text-sm text-neutral-500">
-            Roughly is fine — we check it once you&apos;re in. Nspiire is free
-            with {HOUSE_LINE}; under that it&apos;s {membershipPrice()} a
-            month.
+            Roughly is fine — we check it once you&apos;re in. With{" "}
+            {HOUSE_LINE} your account is Pro, and free.
           </span>
         </label>
 
@@ -167,12 +166,14 @@ export default async function CreatorApplyPage(
         </button>
       </form>
 
-      {/* The price, said once, at the bottom, after the ask. Anyone can
-          apply; what the audience decides is the bill, not the answer. */}
+      {/* The memberships, said once, at the bottom, after the ask. Anyone
+          can join free; what the audience decides is how much of each call
+          you read, not whether you get in. */}
       <p className="mt-8 text-sm text-neutral-500">
-        Free with {HOUSE_LINE}. Under that, membership is{" "}
-        {membershipPrice()} a month — and we&apos;ll tell you which you are
-        before anything is ever charged.
+        Joining is free and lets you browse the public campaign calls. Paid,{" "}
+        {membershipPrice()} a month, opens the full brief on every call. With{" "}
+        {HOUSE_LINE} you&apos;re Pro — everything, free. Nothing is ever
+        charged without you choosing it.
       </p>
       <p className="mt-3 text-sm text-neutral-500">
         Already have an account?{" "}

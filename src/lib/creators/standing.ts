@@ -7,9 +7,9 @@ import type { Platform } from "@/lib/creators/onboarding";
  * file is the point: the line that makes the product free is the same line a
  * call asks for by default, so they cannot drift into saying different things.
  *
- *   1. ACCESS. Clear the house line on any platform and Nspiire is free. Below
- *      it, it is a subscription — see MEMBERSHIP_PRICE. Either way you are in
- *      and you see the calls.
+ *   1. MEMBERSHIP. Anyone can join on Free and browse the public calls. Paid
+ *      ($9.99) opens the full brief. Clear the house line on any platform and
+ *      the account is Pro — everything, and free. See Tier.
  *   2. ANSWERING A CALL. Seeing a campaign and being able to raise a hand on
  *      it are different things. Each call carries the audience it is looking
  *      for, defaulting to the house line, and a member who falls short of
@@ -70,23 +70,22 @@ const LABELS: Record<Platform, string> = {
 /** The two platforms the copy names. Eight would read as a table. */
 const HEADLINE_PLATFORMS: Platform[] = ["TIKTOK", "INSTAGRAM"];
 
-/** $9.99 a month, for a creator who is under the line and wants in anyway. */
+/** $9.99 a month — the Paid tier, for a creator under the line who wants the
+ *  full brief. */
 export const MEMBERSHIP_PRICE_CENTS = 999;
 
 /**
- * Is there anywhere for a creator to actually pay?
+ * Is there anywhere for a creator to pay online?
  *
- * False, and it stays false until subscriptions are wired to Stripe. It is
- * here rather than implied because an unpayable paywall is a locked door with
- * no handle: while this is false a creator under the line is let in and told
- * where they stand, and when it flips they are asked to subscribe. Nothing
- * else in the product changes — the call requirements below are the gate that
- * is live either way.
- *
- * Flipping this without a working checkout locks out every under-the-line
- * creator on the roster. See src/app/creator/membership/page.tsx.
+ * False until subscriptions are wired to Stripe. It no longer decides who gets
+ * in — everyone gets in, on Free at least — only whether the upgrade button is
+ * a checkout or a "write to us and we'll set you up by hand". Paid is granted
+ * by writing Creator.membershipPaidUntil, which an operator can do today.
  */
 export const BILLING_OPEN = false;
+
+/** Where to write to be set up on Paid while there is no checkout. */
+export const MEMBERSHIP_CONTACT = "wes@vermardesign.com";
 
 /** One social account, as little of it as this file needs. */
 export interface Audience {
@@ -144,7 +143,7 @@ export function meetsFollowerFloor(
 
 /**
  * Does any one of this creator's accounts clear the house line for where it
- * lives?
+ * lives? That is what makes an account Pro.
  *
  * ANY, not all. A creator with 80,000 on TikTok and no Instagram at all has
  * the audience this product exists to sell; demanding both would price out the
@@ -156,7 +155,7 @@ export function freeByReach(socials: Audience[]): boolean {
 
 /**
  * The strongest account they have, for copy that wants to name a number.
- * Null when nothing clears anything.
+ * Null when nothing has a number.
  */
 export function bestAccount(socials: Audience[]): Audience | null {
   let best: Audience | null = null;
@@ -167,44 +166,60 @@ export function bestAccount(socials: Audience[]): Audience | null {
   return best;
 }
 
-export type Standing =
-  /** Over the house line. Free, and nothing to pay ever. */
-  | "FREE_BY_REACH"
-  /** Under the line, subscription paid and in date. */
-  | "PAID"
-  /** Under the line, nothing paid — and there is nowhere to pay yet. */
-  | "GRACE"
-  /** Under the line, nothing paid, and checkout is open. Locked out. */
-  | "UNPAID";
+/**
+ * The three memberships.
+ *
+ *   FREE  Anyone. Browses the public campaign calls — what each pays, what
+ *         audience it needs, and the headline of the brief.
+ *   PAID  $9.99 a month, for a creator under the line. The full brief on every
+ *         call they can see, and a raised hand on any call whose audience
+ *         requirement they meet.
+ *   PRO   5,000 on TikTok or 1,000 on Instagram. Free, everything Paid gets,
+ *         and the calls brands limit to qualified creators.
+ *
+ * The qualified-only calls are not a tier perk as such: a call limited to
+ * qualified creators is shown to whoever meets THAT call's requirement (see
+ * canSeeCall). With the house default on the call, that is exactly Pro.
+ */
+export type Tier = "FREE" | "PAID" | "PRO";
 
 /**
- * Where this creator stands today.
+ * Which membership this creator is on today.
  *
  * Reach is checked first and wins: a creator who grew past the line while
- * subscribed is free from that moment, and should never be charged for an
+ * subscribed is Pro from that moment, and should never be charged for an
  * audience they built. Nothing cancels their subscription for them — that is
  * theirs to do, and silently cancelling somebody's billing is not a thing this
  * app should do behind their back.
+ *
+ * Derived on every request, never stored: a cached "Pro" is wrong for the week
+ * after somebody grows, and that week is the one where being told you are on
+ * Free is worst.
  */
-export function standingOf(
+export function tierOf(
   creator: { membershipPaidUntil: Date | null },
   socials: Audience[],
   now: Date = new Date(),
-): Standing {
-  if (freeByReach(socials)) return "FREE_BY_REACH";
+): Tier {
+  if (freeByReach(socials)) return "PRO";
   const until = creator.membershipPaidUntil;
   if (until != null && until.getTime() > now.getTime()) return "PAID";
-  return BILLING_OPEN ? "UNPAID" : "GRACE";
+  return "FREE";
 }
 
-/** May they use the product at all? Only "UNPAID" is a no. */
-export function hasAccess(standing: Standing): boolean {
-  return standing !== "UNPAID";
-}
+export const TIER_LABELS: Record<Tier, string> = {
+  FREE: "Free",
+  PAID: "Paid",
+  PRO: "Pro",
+};
 
-/** Are they paying, or being asked to? Drives the one banner. */
-export function owesMembership(standing: Standing): boolean {
-  return standing === "UNPAID" || standing === "GRACE";
+/**
+ * Does this membership see the whole brief — deliverables, lookbook, song,
+ * dates, spots? Free (and a visitor with no account, null) sees the headline,
+ * the pay and the requirement.
+ */
+export function seesFullBrief(tier: Tier | null): boolean {
+  return tier === "PAID" || tier === "PRO";
 }
 
 /* --------------------------------------------------------- what a call wants */
@@ -357,3 +372,49 @@ export const HOUSE_LINE = requirementsLine(HOUSE_REQUIREMENTS);
 
 /** "Nspiire is free with 5,000 on TikTok or 1,000 on Instagram." */
 export const FREE_WITH = `free with ${HOUSE_LINE}`;
+
+/* ------------------------------------------------------- who sees which call */
+
+/**
+ * Who a brand lets see its call — Call.visibility.
+ *
+ *   PUBLIC     Anyone on the app, and anyone browsing /campaigns without an
+ *              account. The default, because a call fewer people can see is a
+ *              call fewer people answer.
+ *   QUALIFIED  Only signed-in creators who meet this call's requirement. Not
+ *              listed publicly, and not shown to anyone under it.
+ */
+export type CallVisibility = "PUBLIC" | "QUALIFIED";
+
+export function asVisibility(value: unknown): CallVisibility {
+  return value === "QUALIFIED" ? "QUALIFIED" : "PUBLIC";
+}
+
+/**
+ * May this viewer see this call at all? `audience` is null for a visitor with
+ * no account.
+ */
+export function canSeeCall(
+  call: { visibility: unknown; requirements: unknown },
+  audience: Audience[] | null,
+): boolean {
+  if (asVisibility(call.visibility) === "PUBLIC") return true;
+  if (audience == null) return false;
+  return meetsRequirements(effectiveRequirements(call.requirements), audience);
+}
+
+/**
+ * May this creator raise a hand on this call?
+ *
+ * Two things, both required: a membership that sees the whole brief (nobody
+ * should put themselves forward for work whose deliverables they haven't
+ * read), and the audience this call asks for. Paying buys the first and never
+ * the second.
+ */
+export function canAnswer(
+  tier: Tier,
+  requirements: CallRequirements,
+  audience: Audience[],
+): boolean {
+  return seesFullBrief(tier) && meetsRequirements(requirements, audience);
+}

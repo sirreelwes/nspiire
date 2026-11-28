@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireCreator } from "@/lib/auth/creator";
 import {
+  canAnswer,
+  canSeeCall,
   effectiveRequirements,
-  meetsRequirements,
 } from "@/lib/creators/standing";
 
 /**
@@ -19,10 +20,12 @@ import {
  * them on the roster, it does not hand over an email address, and it says
  * nothing to any other brand.
  *
- * It is also the line between seeing and doing. Every member reads every open
- * call — being under a campaign's audience requirement hides nothing — but
- * this function is where the requirement bites, because this is the moment a
- * creator appears in front of a company.
+ * It is also the line between seeing and doing, and it re-checks all of it:
+ * that the call is one this creator may see, that their membership reads the
+ * full brief (Paid or Pro — canAnswer()), and that they meet the audience the
+ * brand asked for. The page that draws the button checks the same things, but
+ * a form posts straight here and any of them can change between the render
+ * and the tap.
  */
 
 function text(form: FormData, key: string): string {
@@ -45,7 +48,7 @@ export async function raiseHand(form: FormData): Promise<void> {
       status: "OPEN",
       OR: [{ closesAt: null }, { closesAt: { gt: new Date() } }],
     },
-    select: { id: true, requirements: true },
+    select: { id: true, requirements: true, visibility: true },
   });
   if (!call) redirect("/creator/calls?error=closed");
 
@@ -54,8 +57,10 @@ export async function raiseHand(form: FormData): Promise<void> {
   // but a form posts straight to this function and a brand can raise its
   // requirement between the render and the tap. Sending them back to the call
   // is enough: that page now explains what it wants and what they have.
+  if (!canSeeCall(call, creator.audience)) redirect("/creator/calls");
   if (
-    !meetsRequirements(
+    !canAnswer(
+      creator.tier,
       effectiveRequirements(call.requirements),
       creator.audience,
     )
