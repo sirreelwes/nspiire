@@ -5,7 +5,8 @@ import { Poster } from "@/components/CallPoster";
 import { ConsoleSubmit } from "@/components/Console";
 import { FIELD_AREA } from "@/components/console-ui";
 import { posterSeed } from "@/lib/calls/poster";
-import { payParts } from "@/lib/calls/match";
+import { payParts, payPartsForPlatforms } from "@/lib/calls/match";
+import { normalizeBand, parsePayByPlatform } from "@/lib/calls/band";
 import { MAX_LOOKBOOK_URL } from "@/lib/calls/lookbook";
 import { toCents } from "@/lib/deals/terms";
 import {
@@ -62,6 +63,8 @@ export type ExistingCall = {
   lookbookUrl: string | null;
   payMinCents: number | null;
   payMaxCents: number | null;
+  /** Call.payByPlatform, as stored. Read through parsePayByPlatform(). */
+  payByPlatform: unknown;
   budgetCents: number | null;
   postingWindow: string | null;
   spots: number | null;
@@ -105,11 +108,23 @@ export function CallComposer({
   const [payMin, setPayMin] = useState(money(existing?.payMinCents ?? null));
   const [payMax, setPayMax] = useState(money(existing?.payMaxCents ?? null));
 
+  // What each platform is worth to this brand, where the two are worth
+  // different money. State, like the band, so the hint under them can show
+  // what a creator on both would be paid before anybody publishes.
+  const priced = parsePayByPlatform(existing?.payByPlatform);
+  const [rateTikTok, setRateTikTok] = useState(
+    money(priced.TIKTOK?.minCents ?? null),
+  );
+  const [rateInstagram, setRateInstagram] = useState(
+    money(priced.INSTAGRAM?.minCents ?? null),
+  );
+
   // What the call asks of a creator before they can put themselves forward.
   // A new call starts on the house line and an existing one on its own
   // numbers — effectiveRequirements() returns the house line for a call that
   // never set any, which is exactly what those calls are asking for.
-  const asked = effectiveRequirements(existing?.requirements).minFollowers;
+  const asked = effectiveRequirements(existing?.requirements);
+  const askedFollowers = asked.minFollowers;
 
   const headline = title.trim();
   // Read through the same formatter the live card uses, so the preview cannot
@@ -119,6 +134,23 @@ export function CallComposer({
     payMaxCents: toCents(payMax),
     payRange: null,
   });
+  // The pair, added up, exactly as the creator will be shown it. Only when
+  // both are typed: one rate is not a roll-up, and a half-filled form should
+  // not print a total that is really just one number.
+  const tikTokCents = toCents(rateTikTok);
+  const instagramCents = toCents(rateInstagram);
+  const pair =
+    tikTokCents != null && instagramCents != null
+      ? payPartsForPlatforms(
+          { payMinCents: null, payMaxCents: null, payRange: null },
+          {
+            TIKTOK: normalizeBand(tikTokCents, null) ?? undefined,
+            INSTAGRAM: normalizeBand(instagramCents, null) ?? undefined,
+          },
+          ["TIKTOK", "INSTAGRAM"],
+        )
+      : null;
+
   const editing = existing != null;
 
   return (
@@ -268,6 +300,50 @@ export function CallComposer({
                 className={field}
               />
             </div>
+            {/* Per platform, and flat. The band above stays the call-wide
+                answer; these two are for the brand whose TikTok post and
+                Instagram post are not worth the same money. A creator who
+                clears both can answer on both, and then these add up into one
+                price and one payout — see payForPlatforms() in
+                lib/calls/band.ts, which adds rather than discounts: two
+                platforms are two posts and two fees. */}
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <input
+                name="rateTIKTOK"
+                inputMode="decimal"
+                maxLength={12}
+                value={rateTikTok}
+                onChange={(e) => setRateTikTok(e.target.value)}
+                placeholder="TikTok $1,200"
+                aria-label="What one TikTok post pays"
+                className={field}
+              />
+              <input
+                name="rateINSTAGRAM"
+                inputMode="decimal"
+                maxLength={12}
+                value={rateInstagram}
+                onChange={(e) => setRateInstagram(e.target.value)}
+                placeholder="Instagram $800"
+                aria-label="What one Instagram post pays"
+                className={field}
+              />
+            </div>
+            <span className="text-sm text-[var(--ink-soft)]">
+              Optional, and only worth filling in if a post on one is worth
+              more to you than a post on the other. Each one shows up as its
+              own card in the feed, so a creator sees the platform they
+              qualify on and what it pays.
+              {pair && (
+                <>
+                  {" "}
+                  Someone who clears both can take both: {pair.amount}{" "}
+                  {pair.unit}.
+                </>
+              )}{" "}
+              Blank falls back to the band above.
+            </span>
+
             <span className="text-sm text-[var(--ink-soft)]">
               Per post. Creators each set a rate they won&apos;t go under, so
               this is what decides who the call reaches — leave it blank and
@@ -299,7 +375,7 @@ export function CallComposer({
                 name="minTikTok"
                 inputMode="numeric"
                 maxLength={12}
-                defaultValue={asked.TIKTOK ?? ""}
+                defaultValue={askedFollowers.TIKTOK ?? ""}
                 placeholder="5000"
                 aria-label="Minimum TikTok followers"
                 className={field}
@@ -308,18 +384,36 @@ export function CallComposer({
                 name="minInstagram"
                 inputMode="numeric"
                 maxLength={12}
-                defaultValue={asked.INSTAGRAM ?? ""}
+                defaultValue={askedFollowers.INSTAGRAM ?? ""}
                 placeholder="1000"
                 aria-label="Minimum Instagram followers"
                 className={field}
               />
             </div>
+            {/* The third way in, and the one worth reading twice: follower
+                counts stopped tracking reach. An account with 255 followers
+                averaging 9,500 views a post delivers more than plenty of
+                5,000-follower ones, and a followers-only bar never sees it.
+                One box rather than one per platform — a brand that cares
+                which platform has the two above. */}
+            <div className="mt-1">
+              <input
+                name="minAvgViews"
+                inputMode="numeric"
+                maxLength={12}
+                defaultValue={asked.minAvgViews ?? ""}
+                placeholder="10000"
+                aria-label="Minimum average views per post"
+                className={field}
+              />
+            </div>
             <span className="text-sm text-[var(--ink-soft)]">
-              Followers on TikTok, then Instagram. A creator needs{" "}
-              <em>either</em> — someone with the TikTok audience and no
-              Instagram still qualifies. Everyone sees the call either way;
-              this is who can put themselves in front of you. Left blank it
-              falls back to Nspiire&apos;s own line, {HOUSE_LINE}.
+              Followers on TikTok, then Instagram, then average views a post.
+              A creator needs <em>any one</em> of the three — someone with the
+              TikTok audience and no Instagram qualifies, and so does a small
+              account whose posts reliably land. Everyone sees the call either
+              way; this is who can put themselves in front of you. All three
+              blank falls back to Nspiire&apos;s own line, {HOUSE_LINE}.
             </span>
           </fieldset>
 

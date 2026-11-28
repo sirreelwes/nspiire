@@ -15,11 +15,17 @@ import {
 } from "@/lib/calls/match";
 import { lookbookHost, normalizeLookbookUrl } from "@/lib/calls/lookbook";
 import {
+  asPlatform,
   effectiveRequirements,
   platformLabel,
+  qualifiedPlatforms,
   requirementsLine,
   shortfalls,
+  withPricedPlatforms,
 } from "@/lib/creators/standing";
+import { parsePayByPlatform, payBand, pricedPlatforms } from "@/lib/calls/band";
+import { payPartsForPlatforms } from "@/lib/calls/match";
+import { PlatformPicker, type PlatformOption } from "./platform-picker";
 import { raiseHand, withdrawHand } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +41,7 @@ export const dynamic = "force-dynamic";
 export default async function CreatorCallPage(props: PageProps<"/creator/calls/[id]">) {
   const creator = await requireCreator();
   const { id } = await props.params;
-  const { raised } = await props.searchParams;
+  const { raised, platform: wanted, error } = await props.searchParams;
 
   const call = await prisma.call.findUnique({
     where: { id },
@@ -46,7 +52,7 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
       // This creator's own hand, and only theirs.
       applications: {
         where: { creatorId: creator.id },
-        select: { status: true, note: true },
+        select: { status: true, note: true, platforms: true },
       },
     },
   });
@@ -79,8 +85,55 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
   // page that can take the form away — being short does NOT take the call
   // away, for the same reason the floor doesn't: they are allowed to read
   // what they can't have yet and go and grow into it.
-  const requirements = effectiveRequirements(call.requirements);
+  // What this call prices per platform, and therefore what it is asking for:
+  // a priced platform with no follower bar of its own picks up the house
+  // floor, or the price would sit over a button nobody can press. See
+  // withPricedPlatforms().
+  const priced = parsePayByPlatform(call.payByPlatform);
+  const offered = pricedPlatforms(priced);
+  const requirements = withPricedPlatforms(
+    effectiveRequirements(call.requirements),
+    offered,
+  );
   const short = shortfalls(requirements, creator.audience);
+
+  // Which platforms this creator may actually answer on. Verified rows only —
+  // the same rule as the membership line, for the same reason: this one puts
+  // money on the table.
+  const qualified = qualifiedPlatforms(requirements, creator.audience);
+
+  // The card they tapped to get here, pre-ticked. Ignored unless they qualify
+  // on it, so a hand-typed query param cannot tick a box the page would not
+  // have offered.
+  const tapped = asPlatform(typeof wanted === "string" ? wanted : null);
+  const preselected =
+    tapped && qualified.includes(tapped)
+      ? [tapped]
+      : qualified.length === 1
+        ? qualified
+        : [];
+
+  const options: PlatformOption[] = offered.map((platform) => ({
+    platform,
+    label: platformLabel(platform),
+    blocked: qualified.includes(platform)
+      ? null
+      : short.some((s) => s.kind === "unchecked" && s.platform === platform)
+        ? `Connect ${platformLabel(platform)} and this one can be read.`
+        : `Under what ${call.brandAccount.companyName} asked for here.`,
+  }));
+
+  // ONE unchecked route is enough to make "connect" the sentence instead of
+  // "grow". The requirements are ANY-of, so a route their own figure clears
+  // is a route that opens this call the moment somebody reads the account —
+  // and the house line asks about two platforms, so the single-platform
+  // creator who is the common case here always misses the other one as well.
+  // Those misses are left out of the list entirely: telling a creator with
+  // 925,000 claimed TikTok followers that they have no Instagram account is
+  // the page arguing with them about something that is not in the way.
+  const unchecked = short.filter((s) => s.kind === "unchecked");
+  const needsReading = unchecked.length > 0;
+  const listed = needsReading ? unchecked : short;
 
   // No "It pays" row: the figure is on the poster above, set large. Saying it
   // again in a grey definition list is how it got easy to miss in the first
@@ -113,7 +166,15 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
           company={call.brandAccount.companyName}
           overline={call.vibe}
           format={call.format}
-          pay={payParts(call)}
+          /* The platform they tapped, priced as that card priced it. Without
+             this the poster would answer a TikTok card with the call-wide
+             band, which on a call that prices platforms apart is a different
+             number from the one they just read. */
+          pay={
+            tapped && offered.includes(tapped)
+              ? payPartsForPlatforms(call, priced, [tapped])
+              : payParts(call)
+          }
           tall
         />
       </div>
@@ -189,8 +250,8 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
 
       {floor != null && !closed && mine == null && (
         <p className="mt-8 rounded-xl border border-neutral-200 px-5 py-4 text-base leading-snug text-neutral-500 dark:border-neutral-800">
-          This one pays under {floorLine(floor)}, which is the rate you told me
-          you won&apos;t go under — so it isn&apos;t in your feed. Nothing stops
+          This one pays under {floorLine(floor)}, which is the rate you set
+          as the one you won&apos;t go under — so it isn&apos;t in your feed. Nothing stops
           you putting your hand up for it if you want it.
         </p>
       )}
@@ -201,9 +262,8 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
           <div className="rounded-2xl border border-neutral-200 px-6 py-6 dark:border-neutral-800">
             <p className="font-display text-2xl font-medium">You&apos;re in.</p>
             <p className="mt-2 text-lg leading-snug text-neutral-500">
-              {call.brandAccount.companyName} picked you. I&apos;ll come to you
-              with the terms before anything is agreed — you still approve the
-              money.
+              {call.brandAccount.companyName} picked you. The terms come to
+              you before anything is agreed — you still approve the money.
             </p>
           </div>
         ) : mine?.status === "PASSED" ? (
@@ -222,10 +282,27 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
         ) : mine?.status === "RAISED" ? (
           <div className="rounded-2xl border border-neutral-200 px-6 py-6 dark:border-neutral-800">
             <p className="font-display text-2xl font-medium">Your hand is up.</p>
+            {/* Which posts they signed up to make, and for how much, said
+                back to them. A creator who ticked both platforms is owed the
+                total they ticked rather than having to add it up again. */}
+            {mine.platforms.length > 0 &&
+              (() => {
+                const parts = payPartsForPlatforms(call, priced, mine.platforms);
+                const names = mine.platforms.map(platformLabel).join(" and ");
+                return (
+                  <p className="mt-2 text-lg leading-snug text-neutral-600 dark:text-neutral-300">
+                    On {names}
+                    {parts
+                      ? ` — ${parts.amount}${parts.unit ? ` ${parts.unit}` : ""}`
+                      : ""}
+                    .
+                  </p>
+                );
+              })()}
             {raised && (
               <p className="mt-2 text-lg leading-snug text-neutral-500">
                 {call.brandAccount.companyName} can see you put yourself
-                forward. I&apos;ll tell you the moment they answer.
+                forward. You&apos;ll hear the moment they answer.
               </p>
             )}
             {mine.note && (
@@ -250,29 +327,75 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
              member in good standing who is not this campaign's creator yet. */
           <div className="rounded-2xl border border-neutral-200 px-6 py-6 dark:border-neutral-800">
             <p className="font-display text-2xl font-medium">
-              Not this one yet.
+              {needsReading ? "One step and you're in." : "Not this one yet."}
             </p>
             <p className="mt-2 text-lg leading-snug text-neutral-500">
               {call.brandAccount.companyName} is asking for{" "}
               {requirementsLine(requirements)}.
             </p>
             <ul className="mt-4 flex flex-col gap-1">
-              {short.map((s) => (
-                <li key={s.platform} className="text-base text-neutral-500">
-                  {platformLabel(s.platform)}:{" "}
-                  {s.have == null
-                    ? "no account on file"
-                    : `${s.have.toLocaleString("en-US")} followers`}{" "}
-                  of {s.need.toLocaleString("en-US")}
-                </li>
-              ))}
+              {listed.map((s) =>
+                s.kind === "unchecked" ? (
+                  <li key={s.platform} className="text-base text-neutral-500">
+                    {platformLabel(s.platform)}:{" "}
+                    {s.claimed.toLocaleString("en-US")} on file, over the{" "}
+                    {s.need.toLocaleString("en-US")} asked — but your own
+                    figure, not read from {platformLabel(s.platform)} yet
+                  </li>
+                ) : s.kind === "views" ? (
+                  <li key="views" className="text-base text-neutral-500">
+                    Average views:{" "}
+                    {s.have == null
+                      ? "nothing sampled yet"
+                      : s.have.toLocaleString("en-US")}{" "}
+                    of {s.need.toLocaleString("en-US")}
+                  </li>
+                ) : (
+                  <li key={s.platform} className="text-base text-neutral-500">
+                    {platformLabel(s.platform)}:{" "}
+                    {s.have == null
+                      ? "no account on file"
+                      : `${s.have.toLocaleString("en-US")} followers`}{" "}
+                    of {s.need.toLocaleString("en-US")}
+                  </li>
+                ),
+              )}
             </ul>
             <p className="mt-4 text-base leading-snug text-neutral-500">
-              Nothing here is closed to you — you read every open call, and the
-              numbers on your account are what move this. If one of these is
-              out of date, update it and come back.
+              {needsReading ? (
+                <>
+                  Your own figures clear this one. What is missing is the
+                  reading: connect TikTok and your follower count and your
+                  last posts come from the platform itself. A brand only counts
+                  what the platform says — which is also what stops somebody
+                  answering this call over you with a number they typed.
+                </>
+              ) : (
+                <>
+                  Nothing here is closed to you — you read every open call, and
+                  the numbers on your account are what move this. Connecting an
+                  account is how those numbers change: a figure read off the
+                  platform is the only kind these bars count.
+                  {short.some((s) => s.kind === "views") && (
+                    <>
+                      {" "}
+                      The views line is the one that doesn&apos;t care how many
+                      followers you have: connect TikTok and what your posts
+                      actually do gets read too.
+                    </>
+                  )}
+                </>
+              )}
             </p>
-            <div className="mt-5">
+            <div className="mt-5 flex flex-wrap gap-3">
+              {/* A plain <a>, not <Link>: this GET mints a CSRF state and sets
+                  a cookie, and Link would fire it off on hover. */}
+              <a
+                href="/api/tiktok/connect"
+                className={arch(needsReading ? "primary" : "secondary", "md")}
+              >
+                Connect TikTok
+              </a>
               <Link href="/creator/calls" className={arch("secondary", "md")}>
                 See what else is open
               </Link>
@@ -281,6 +404,25 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
         ) : (
           <form action={raiseHand}>
             <input type="hidden" name="callId" value={call.id} />
+
+            {options.length > 0 && (
+              <div className="mb-6">
+                <PlatformPicker
+                  options={options}
+                  pay={priced}
+                  callWide={payBand(call)}
+                  payRange={call.payRange}
+                  preselected={preselected}
+                />
+                {error === "platform" && (
+                  <p className="mt-3 text-base leading-snug text-amber-700 dark:text-amber-500">
+                    Say where you&apos;d post it and your hand goes up —
+                    nothing was sent.
+                  </p>
+                )}
+              </div>
+            )}
+
             <label className="flex flex-col gap-2">
               <span className="text-sm uppercase tracking-[0.14em] text-neutral-400">
                 Anything you want to say

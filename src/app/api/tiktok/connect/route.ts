@@ -3,32 +3,50 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { authorizeUrl, tiktokConfig } from "@/lib/tiktok/client";
 import { isOperator } from "@/lib/auth/operator";
+import { currentCreatorId } from "@/lib/auth/creator";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** The console's API surface is operator-only, same gate as its pages. */
-async function denyIfPublic(): Promise<Response | null> {
-  if (await isOperator()) return null;
-  return Response.json({ error: "unauthorized" }, { status: 401 });
-}
-
-
 /**
- * Kick off the TikTok Login Kit flow.
+ * Kick off the TikTok Login Kit flow — for a creator connecting their own
+ * account, or an operator connecting one from the console.
  *
  * `state` is a CSRF guard, not decoration: it is generated here, stored in an
  * httpOnly cookie, and compared on the way back. The creator id rides in the
  * same cookie so the callback knows who authorized without trusting the query
- * string. There is no auth yet — when there is, the creator comes from the
- * session and the query param goes away.
+ * string.
+ *
+ * Where that id comes from is this route's whole security. A creator's comes
+ * from their session and ?creatorId is ignored for them — it is the one
+ * parameter that would otherwise let a signed-in creator hang somebody else's
+ * TikTok account off their own round trip. An operator may name anybody,
+ * which is what the console is for.
+ *
+ * A creator is here because they tapped a button, so their refusals are
+ * redirects with something to read on the other end. The JSON answers are the
+ * console's, where whoever reads one can go and fix it.
  */
 export async function GET(request: Request) {
-  const denied = await denyIfPublic();
-  if (denied) return denied;
+  const url = new URL(request.url);
+  const operator = await isOperator();
+  const session = await currentCreatorId();
+  if (!operator && !session) {
+    return Response.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  // An operator's own creator session is a fallback, never an override: the
+  // console sends the id of whoever's page the button was on.
+  const creatorId = operator
+    ? (url.searchParams.get("creatorId") ?? session)
+    : session;
+  const asCreator = !operator;
 
   const cfg = tiktokConfig();
   if (!cfg) {
+    // Nothing a creator can do about this one, so it does not read like their
+    // fault — and it must not read as "your numbers didn't count" either.
+    if (asCreator) redirect("/creator?tiktok=off");
     return Response.json(
       {
         error:
@@ -37,9 +55,6 @@ export async function GET(request: Request) {
       { status: 503 },
     );
   }
-
-  const url = new URL(request.url);
-  const creatorId = url.searchParams.get("creatorId");
 
   if (!creatorId) {
     // TikTok bouncing the user back HERE rather than to /callback is the
@@ -83,13 +98,20 @@ export async function GET(request: Request) {
 
   const state = randomBytes(16).toString("hex");
   const jar = await cookies();
-  jar.set("tiktok_oauth", JSON.stringify({ state, creatorId }), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 600,
-  });
+  // returnTo rides along so the callback can send a creator to their own page
+  // and an operator to the console. It is written here, read once, and only
+  // ever compared against the literal "creator" — see the callback.
+  jar.set(
+    "tiktok_oauth",
+    JSON.stringify({ state, creatorId, returnTo: asCreator ? "creator" : "console" }),
+    {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 600,
+    },
+  );
 
   redirect(authorizeUrl(cfg, state));
 }

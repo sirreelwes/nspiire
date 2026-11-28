@@ -6,10 +6,25 @@ import { linkConnection, syncAccount } from "@/lib/tiktok/sync";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Send the creator back to their page with a message rather than a bare JSON error. */
-function back(creatorId: string | null, params: Record<string, string>): never {
+/**
+ * Send whoever authorized back where they came from, with something to read
+ * rather than a bare JSON error.
+ *
+ * A creator lands on their own page with one of three words for the aside
+ * there, and never TikTok's own error text: reflecting a third party's string
+ * into a page is a habit worth not having, and "param_error" was never going
+ * to help them anyway. The console gets the detail, because the detail is for
+ * whoever can act on it.
+ */
+function back(
+  to: { creatorId: string | null; returnTo?: string },
+  params: Record<string, string>,
+): never {
+  if (to.returnTo === "creator") {
+    redirect(`/creator?tiktok=${params.connected ? "connected" : "failed"}`);
+  }
   const q = new URLSearchParams(params);
-  redirect(creatorId ? `/creators/${creatorId}?${q}` : `/dashboard?${q}`);
+  redirect(to.creatorId ? `/creators/${to.creatorId}?${q}` : `/dashboard?${q}`);
 }
 
 export async function GET(request: Request) {
@@ -20,20 +35,21 @@ export async function GET(request: Request) {
   const raw = jar.get("tiktok_oauth")?.value;
   jar.delete("tiktok_oauth");
 
-  let saved: { state?: string; creatorId?: string } = {};
+  let saved: { state?: string; creatorId?: string; returnTo?: string } = {};
   try {
     saved = raw ? JSON.parse(raw) : {};
   } catch {
     saved = {};
   }
   const creatorId = saved.creatorId ?? null;
+  const to = { creatorId, returnTo: saved.returnTo };
 
-  if (!cfg) back(creatorId, { error: "TikTok is not configured." });
+  if (!cfg) back(to, { error: "TikTok is not configured." });
 
   // TikTok reports user-side failures on the query string, not by status code.
   const denied = url.searchParams.get("error");
   if (denied) {
-    back(creatorId, {
+    back(to, {
       error: url.searchParams.get("error_description") ?? `TikTok returned ${denied}.`,
     });
   }
@@ -41,10 +57,12 @@ export async function GET(request: Request) {
   const state = url.searchParams.get("state");
   const code = url.searchParams.get("code");
   if (!saved.state || !state || state !== saved.state) {
-    back(creatorId, { error: "That sign-in didn't match — start again." });
+    back(to, { error: "That sign-in didn't match — start again." });
   }
-  if (!code) back(creatorId, { error: "TikTok didn't return an authorization code." });
-  if (!creatorId) back(null, { error: "Lost track of which creator this was for." });
+  if (!code) back(to, { error: "TikTok didn't return an authorization code." });
+  if (!creatorId) {
+    back({ ...to, creatorId: null }, { error: "Lost track of which creator this was for." });
+  }
 
   try {
     const tokens = await exchangeCode(cfg, code);
@@ -57,10 +75,10 @@ export async function GET(request: Request) {
     // numbers behind it is not much use to the agent.
     await syncAccount(account.id);
   } catch (err) {
-    back(creatorId, {
+    back(to, {
       error: err instanceof Error ? err.message : "Could not connect that account.",
     });
   }
 
-  back(creatorId, { connected: "tiktok" });
+  back(to, { connected: "tiktok" });
 }

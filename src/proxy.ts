@@ -20,6 +20,10 @@ import type { NextRequest } from "next/server";
  *   /api/tiktok/callback   TikTok redirects the user here after consent, so it
  *                          cannot require a session. It is protected instead by
  *                          the CSRF state cookie it already checks.
+ *   /api/tiktok/connect    not public, but reachable with a CREATOR cookie as
+ *                          well as an operator's: it is how a creator proves
+ *                          their own follower count, which is the only kind of
+ *                          figure the membership line and the call bars count.
  *   /api/stripe/webhook    Stripe posts here server-to-server with no cookie
  *                          at all. It is protected instead by an HMAC over the
  *                          raw body under the endpoint secret — see
@@ -86,6 +90,21 @@ export function proxy(request: NextRequest) {
   if (pathname === "/brand" || pathname.startsWith("/brand/")) {
     if (request.cookies.has("nspiire_brand")) return NextResponse.next();
     return NextResponse.redirect(new URL("/brand/login", request.url));
+  }
+
+  // The one API route a creator reaches: connecting their own TikTok. It
+  // takes either cookie because the console connects accounts by hand too,
+  // and like everything here this is presence only — the route resolves the
+  // creator from the signed session and ignores ?creatorId for them, so a
+  // creator cookie cannot be pointed at somebody else's account.
+  if (pathname === "/api/tiktok/connect") {
+    if (
+      request.cookies.has("nspiire_creator") ||
+      request.cookies.has("nspiire_op")
+    ) {
+      return NextResponse.next();
+    }
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   if (request.cookies.has("nspiire_op")) return NextResponse.next();

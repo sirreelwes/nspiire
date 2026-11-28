@@ -136,6 +136,23 @@ export function formatCount(n: number | null): string {
  * Rows on a platform this app no longer knows are dropped rather than guessed
  * at — see asPlatform(). An unrecognised platform cannot be compared against
  * a line that is keyed by platform.
+ *
+ * avgViews comes along for the reach route on a call's requirements: a
+ * 255-follower account averaging 9,500 views a post can clear a call its
+ * follower count never would. Pass `metrics` in, or that route reads as "no
+ * sample" and the creator silently fails a bar they meet.
+ *
+ * This is also the one place that decides whether a number is synced, and the
+ * only honest answer lives in the JSON. The followerCount COLUMN cannot say:
+ * onboarding writes it from a form field and a TikTok sync overwrites it with
+ * the real thing, so the same column holds both. metrics.source is the
+ * signal, and a row with no JSON at all is somebody's own typing.
+ *
+ * Which means `metrics` is no longer optional in practice. A caller that
+ * leaves it out gets rows that clear nothing — no free membership, no call
+ * they qualify for. That is the right way for this to break: a query that
+ * forgot the column fails closed and loudly rather than crediting every
+ * self-report on the platform.
  */
 export function audienceOf(
   socials: {
@@ -148,9 +165,19 @@ export function audienceOf(
   for (const s of socials) {
     const platform = asPlatform(s.platform);
     if (!platform) continue;
-    const fromJson =
-      s.metrics === undefined ? null : parseMetrics(s.metrics).followerCount;
-    out.push({ platform, followerCount: s.followerCount ?? fromJson });
+    const json = s.metrics === undefined ? null : parseMetrics(s.metrics);
+    out.push({
+      platform,
+      followerCount: s.followerCount ?? json?.followerCount ?? null,
+      // Only ever from the sample. There is no column for this and nothing
+      // infers it from followers — an account with no sampled posts has no
+      // average views, which is a different thing from having none.
+      avgViews: json?.avgViews ?? null,
+      // "manual" covers both a creator's signup figure and an operator's
+      // hand entry, and neither is the platform's own answer. Only a sync
+      // writes "tiktok-api" — see syncAccount() in lib/tiktok/sync.ts.
+      synced: json?.source === "tiktok-api",
+    });
   }
   return out;
 }

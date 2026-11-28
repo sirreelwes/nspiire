@@ -7,7 +7,10 @@ import { prisma } from "@/lib/prisma";
 import { requireBrandAccount } from "@/lib/auth/brand";
 import { formatCount, formatRate, parseMetrics } from "@/lib/creators/metrics";
 import { callMeta, closesIn, posterSeed, spotsLine } from "@/lib/calls/poster";
-import { payLine, payParts } from "@/lib/calls/match";
+import { payLine, payParts, payPartsForPlatforms } from "@/lib/calls/match";
+import { parsePayByPlatform, payBand, payForPlatforms } from "@/lib/calls/band";
+import { platformLabel } from "@/lib/creators/standing";
+import type { Platform } from "@/lib/creators/onboarding";
 import { lookbookHost, normalizeLookbookUrl } from "@/lib/calls/lookbook";
 import {
   effectiveRequirements,
@@ -115,6 +118,34 @@ export default async function BrandCallPage(
   // Whether there is a band to suggest from at all. The figure itself is
   // per-creator, because where in the band they sit depends on their size.
   const suggesting = suggestOffer(call, spend, "CLIMBING") != null;
+
+  // What this call pays per platform, if it does. A hand names the platforms
+  // it is for, so the figure in the offer box has to be the figure that hand
+  // was raised against — the band for those platforms added up, not the
+  // call-wide one. Prefilling the single-post rate for somebody who signed up
+  // to make two posts is the brand underpaying by exactly one post.
+  const priced = parsePayByPlatform(call.payByPlatform);
+  const callWide = payBand(call);
+  const forHand = (platforms: Platform[]) => {
+    const band = payForPlatforms(priced, callWide, platforms);
+    return {
+      payMinCents: band?.minCents ?? null,
+      payMaxCents: band?.maxCents ?? null,
+    };
+  };
+  /** "TikTok and Instagram — $2,000 for both posts", or null. */
+  const handLine = (platforms: Platform[]): string | null => {
+    if (platforms.length === 0) return null;
+    const names = platforms.map(platformLabel);
+    const said =
+      names.length === 1
+        ? names[0]
+        : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    const parts = payPartsForPlatforms(call, priced, platforms);
+    return parts
+      ? `${said} — ${parts.amount}${parts.unit ? ` ${parts.unit}` : ""}`
+      : said;
+  };
 
   return (
     <main className="console flex-1">
@@ -449,6 +480,16 @@ export default async function BrandCallPage(
                       .join("  ·  ")}
                   </p>
 
+                  {/* Where they said they would post it, and what that
+                      comes to. This is the thing the offer box below is
+                      prefilled from, so it is said in the open rather than
+                      left as an unexplained total. */}
+                  {handLine(a.platforms) && (
+                    <p className="mt-2 text-base text-[var(--ink)]">
+                      {handLine(a.platforms)}
+                    </p>
+                  )}
+
                   {a.note && (
                     <p className="mt-3 text-base leading-snug text-[var(--ink)]">
                       &ldquo;{a.note}&rdquo;
@@ -474,7 +515,9 @@ export default async function BrandCallPage(
                           name="offer"
                           inputMode="decimal"
                           maxLength={14}
-                          defaultValue={field(suggestOffer(call, spend, tier))}
+                          defaultValue={field(
+                            suggestOffer(forHand(a.platforms), spend, tier),
+                          )}
                           placeholder={payLine(call) ?? "$500"}
                           aria-label={`What you're paying ${a.creator.name}`}
                           className="h-12 w-36 rounded-xl border border-[var(--line)] bg-white px-4 text-base tabular-nums outline-none transition-colors focus:border-[var(--orange)]"

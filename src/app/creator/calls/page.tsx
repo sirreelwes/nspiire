@@ -8,11 +8,28 @@ import { looksRelevant } from "@/lib/calls/poster";
 import { floorLine, lowestFloor, reachesFloor } from "@/lib/calls/match";
 import {
   effectiveRequirements,
-  meetsRequirements,
+  platformLabel,
+  qualifiedPlatforms,
   requirementsLine,
+  shortfalls,
+  withPricedPlatforms,
 } from "@/lib/creators/standing";
+import { parsePayByPlatform, pricedPlatforms } from "@/lib/calls/band";
+import { payPartsForPlatforms } from "@/lib/calls/match";
+import type { Platform } from "@/lib/creators/onboarding";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * "5,000 on TikTok" — one platform's bar, for a card that is about one
+ * platform. requirementsLine() says the whole sentence, every route at once,
+ * which on a TikTok card would offer an Instagram way in that this card is
+ * not selling.
+ */
+function followerLine(need: number | undefined, platform: Platform): string | null {
+  if (need == null) return null;
+  return `${need.toLocaleString("en-US")} on ${platformLabel(platform)}`;
+}
 
 /**
  * The feed.
@@ -93,18 +110,97 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
   // Relevance decides the ORDER only, and it is a word match on the niche —
   // see looksRelevant(). Anything a creator has already answered comes out of
   // the feed entirely and sits in its own section above it.
-  const fresh = inRange
-    .map((c) => {
-      const requirements = effectiveRequirements(c.requirements);
-      return {
-        call: c,
-        forYou: looksRelevant(c, creator.niche),
-        // Null when they can answer it. A string when they can't, which is
-        // what the card prints.
-        needs: meetsRequirements(requirements, creator.audience)
+  // One per card, and a card is now a call-and-platform rather than a call:
+  // annotated because the two branches below return different shapes of the
+  // same thing and an inferred union of them sorts nothing.
+  type FeedCard = {
+    call: (typeof inRange)[number];
+    forYou: boolean;
+    needs: string | null;
+    /**
+     * True when what is in the way is the reading rather than the audience.
+     * Carried rather than re-derived from the copy: the footnote below counts
+     * these separately, and matching on a sentence would make that count
+     * break the first time the sentence was reworded.
+     */
+    reading: boolean;
+    platform: Platform | null;
+    pay?: { amount: string; unit: string | null } | null;
+    both: string | null;
+  };
+
+  const fresh: FeedCard[] = inRange
+    .flatMap((c): FeedCard[] => {
+      const priced = parsePayByPlatform(c.payByPlatform);
+      const offered = pricedPlatforms(priced);
+      const requirements = withPricedPlatforms(
+        effectiveRequirements(c.requirements),
+        offered,
+      );
+      const short = shortfalls(requirements, creator.audience);
+      const qualified = qualifiedPlatforms(requirements, creator.audience);
+      const forYou = looksRelevant(c, creator.niche);
+
+      // What stands between them and this call, said the way they need to
+      // hear it. Where their own figures clear a route the brand offered,
+      // what is in the way is the reading rather than the audience — and
+      // printing a requirement line at a creator who already meets it on
+      // their own numbers is how a feed reads as a wall.
+      const unreadAnywhere = short.some((s) => s.kind === "unchecked");
+      const needsAnywhere =
+        short.length === 0
           ? null
-          : requirementsLine(requirements),
-      };
+          : unreadAnywhere
+            ? "your TikTok connected"
+            : requirementsLine(requirements);
+
+      // A call that prices nothing per platform is one card, exactly as it
+      // has always been.
+      if (offered.length === 0) {
+        return [
+          {
+            call: c,
+            forYou,
+            needs: needsAnywhere,
+            reading: needsAnywhere != null && unreadAnywhere,
+            platform: null,
+            pay: undefined,
+            both: null,
+          },
+        ];
+      }
+
+      // Priced per platform: one card each. The brand is buying a TikTok post
+      // and an Instagram post at two different prices, and one card carrying
+      // both numbers is a card that reads as neither.
+      const takesBoth =
+        qualified.length > 1
+          ? payPartsForPlatforms(c, priced, qualified)
+          : null;
+
+      return offered.map((platform) => ({
+        call: c,
+        forYou,
+        platform,
+        reading:
+          !qualified.includes(platform) &&
+          short.some((s) => s.kind === "unchecked" && s.platform === platform),
+        pay: payPartsForPlatforms(c, priced, [platform]),
+        // The pair, named on both cards: a creator who clears two of them
+        // should not have to find that out by opening one and reading down.
+        both:
+          takesBoth && qualified.includes(platform)
+            ? `Both platforms: ${takesBoth.amount} ${takesBoth.unit ?? ""}`.trim()
+            : null,
+        // Per platform now, because answering is per platform. Qualifying
+        // somewhere else is no help on this card.
+        needs: qualified.includes(platform)
+          ? null
+          : short.some((s) => s.kind === "unchecked" && s.platform === platform)
+            ? `your ${platformLabel(platform)} connected`
+            : followerLine(requirements.minFollowers[platform], platform) ??
+              needsAnywhere,
+      }));
     })
     // Answerable first, THEN relevance. A call they can act on today outranks
     // a better-matched one they cannot, and both beat nothing.
@@ -115,6 +211,11 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
     );
 
   const outOfReach = fresh.filter((f) => f.needs != null).length;
+  // Of those, the ones held up by an unread account rather than by their
+  // size. They need the opposite sentence — connect, not grow — and telling
+  // a creator their audience is too small when it is 925,000 and simply
+  // unchecked is the worst thing this feed could say.
+  const unread = fresh.filter((f) => f.needs != null && f.reading).length;
 
   const requested = Number(typeof show === "string" ? show : BATCH);
   const limit = Math.min(
@@ -191,25 +292,36 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
               <Link href="/creator" className="underline underline-offset-4">
                 your account
               </Link>
-              . I&apos;m still going out and finding brands for you either way.
+              . Nspiire is still going out and finding brands for you either
+              way.
             </p>
           ) : (
             <p className="mt-4 text-lg leading-snug text-neutral-500">
-              Nothing open right now. I&apos;ll put new calls here as they come
-              in, and I&apos;m still going out and finding brands for you in the
+              Nothing open right now. New calls land here as they come in,
+              and Nspiire is still going out and finding brands for you in the
               meantime.
             </p>
           )
         ) : (
           <ul className={`${mine.length > 0 ? "mt-4" : ""} flex flex-col gap-8`}>
-            {shown.map(({ call, forYou, needs }) => (
+            {shown.map(({ call, forYou, needs, platform, pay, both }) => (
               <CallCard
-                key={call.id}
+                key={platform ? `${call.id}-${platform}` : call.id}
                 call={call}
-                href={`/creator/calls/${call.id}`}
+                /* The platform rides in the link so the call opens with that
+                   card's platform already ticked — the creator tapped a
+                   TikTok poster and should not have to say so twice. */
+                href={
+                  platform
+                    ? `/creator/calls/${call.id}?platform=${platform}`
+                    : `/creator/calls/${call.id}`
+                }
                 chosenCount={call._count.applications}
                 forYou={forYou}
                 needs={needs}
+                platform={platform}
+                pay={pay}
+                standing={both}
               />
             ))}
           </ul>
@@ -234,14 +346,42 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
             what the mark means in one place. */}
         {shown.length > 0 && outOfReach > 0 && (
           <p className="mt-8 text-base leading-snug text-neutral-500">
-            {outOfReach} of these{" "}
-            {outOfReach === 1 ? "asks for an audience" : "ask for audiences"}{" "}
-            bigger than what&apos;s on your account. You can still read them —
-            and if your numbers are out of date, they&apos;re on{" "}
-            <Link href="/creator" className="underline underline-offset-4">
-              your account
-            </Link>
-            .
+            {unread === outOfReach ? (
+              <>
+                {outOfReach} of these{" "}
+                {outOfReach === 1 ? "is waiting" : "are waiting"} on a figure
+                read off the platform — nothing to do with the size of your
+                audience.{" "}
+                {/* A plain <a>: this GET mints a CSRF state and sets a cookie,
+                    and Link would fire it on hover. */}
+                <a
+                  href="/api/tiktok/connect"
+                  className="underline underline-offset-4"
+                >
+                  Connect TikTok
+                </a>{" "}
+                and it gets checked.
+              </>
+            ) : (
+              <>
+                {outOfReach} of these{" "}
+                {outOfReach === 1 ? "asks for an audience" : "ask for audiences"}{" "}
+                bigger than what&apos;s on your account. You can still read them
+                — and if your numbers are out of date, they&apos;re on{" "}
+                <Link href="/creator" className="underline underline-offset-4">
+                  your account
+                </Link>
+                .
+                {unread > 0 && (
+                  <>
+                    {" "}
+                    {unread} of them{" "}
+                    {unread === 1 ? "is only" : "are only"} waiting on your
+                    account being connected.
+                  </>
+                )}
+              </>
+            )}
           </p>
         )}
 

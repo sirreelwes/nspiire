@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireBrandAccount } from "@/lib/auth/brand";
 import { normalizeBand } from "@/lib/calls/match";
+import type { PayByPlatform } from "@/lib/calls/band";
 import { normalizeLookbookUrl } from "@/lib/calls/lookbook";
-import { asFollowerMinimum } from "@/lib/creators/standing";
+import { asAudienceMinimum } from "@/lib/creators/standing";
 import { toCents } from "@/lib/deals/terms";
 
 /**
@@ -52,16 +53,47 @@ const MAX_BUDGET_CENTS = 1_000_000_000;
  * to type a smaller number, which is the honest control: there is no way to
  * accidentally publish a call to accounts nobody has looked at.
  *
- * The numbers are read as EITHER/OR by shortfalls(), not both — see
- * CallRequirements.
+ * The three numbers are read as ANY-OF by shortfalls(), never all — see
+ * CallRequirements. The views box is the route a small account with real
+ * reach gets in by.
  */
-function requirementsFrom(form: FormData): { minFollowers: Record<string, number> } {
+function requirementsFrom(form: FormData): {
+  minFollowers: Record<string, number>;
+  minAvgViews: number | null;
+} {
   const minFollowers: Record<string, number> = {};
-  const tiktok = asFollowerMinimum(text(form, "minTikTok"));
-  const instagram = asFollowerMinimum(text(form, "minInstagram"));
+  const tiktok = asAudienceMinimum(text(form, "minTikTok"));
+  const instagram = asAudienceMinimum(text(form, "minInstagram"));
   if (tiktok != null) minFollowers.TIKTOK = tiktok;
   if (instagram != null) minFollowers.INSTAGRAM = instagram;
-  return { minFollowers };
+  return {
+    minFollowers,
+    // The reach route. Null, not 0, for a blank box: zero would be a bar
+    // every account on earth clears and would read on the card as if the
+    // brand had asked for something.
+    minAvgViews: asAudienceMinimum(text(form, "minAvgViews")),
+  };
+}
+
+/**
+ * What the call pays on each platform — Call.payByPlatform.
+ *
+ * One box per platform, flat, rather than a band each: the case this exists
+ * for is "TikTok is worth more to me than Instagram", and a min and a max per
+ * platform would be sixteen fields on a form most brands leave alone. The
+ * call-wide band stays the answer for anything not priced here.
+ *
+ * A blank box writes nothing at all, which is NOT a rate of zero — a platform
+ * missing from this map falls back to the band, so leaving Instagram empty on
+ * a call that prices TikTok does not make an Instagram post free.
+ */
+function payByPlatformFrom(form: FormData): PayByPlatform {
+  const out: PayByPlatform = {};
+  const tiktok = normalizeBand(toCents(text(form, "rateTIKTOK")), null);
+  const instagram = normalizeBand(toCents(text(form, "rateINSTAGRAM")), null);
+  if (tiktok) out.TIKTOK = tiktok;
+  if (instagram) out.INSTAGRAM = instagram;
+  return out;
 }
 
 /** A typed figure, or null. Zero and nonsense both mean "they didn't say". */
@@ -122,6 +154,7 @@ export async function publishCall(form: FormData): Promise<void> {
       // feed can act on. The column stays for the calls written before it.
       payMinCents: band?.minCents ?? null,
       payMaxCents: band?.maxCents ?? null,
+      payByPlatform: payByPlatformFrom(form),
       budgetCents,
       postingWindow: text(form, "postingWindow").slice(0, 100) || null,
       vibe: text(form, "vibe").slice(0, 80) || null,
@@ -200,6 +233,7 @@ export async function updateCall(form: FormData): Promise<void> {
       requirements: requirementsFrom(form),
       payMinCents: band?.minCents ?? null,
       payMaxCents: band?.maxCents ?? null,
+      payByPlatform: payByPlatformFrom(form),
       budgetCents: positive(toCents(text(form, "budget")), MAX_BUDGET_CENTS),
       postingWindow: text(form, "postingWindow").slice(0, 100) || null,
       vibe: text(form, "vibe").slice(0, 80) || null,

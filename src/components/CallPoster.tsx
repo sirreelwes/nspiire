@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { payParts } from "@/lib/calls/match";
+import { platformLabel } from "@/lib/creators/standing";
+import type { Platform } from "@/lib/creators/onboarding";
 import {
   callMeta,
   closesIn,
@@ -185,6 +187,8 @@ export function CallCard({
    * can still read it, and the number is the only thing in the way.
    */
   needs,
+  platform,
+  pay,
 }: {
   call: CallCardData;
   href: string;
@@ -192,6 +196,19 @@ export function CallCard({
   forYou?: boolean;
   standing?: string | null;
   needs?: string | null;
+  /**
+   * The platform this card is for, when a call prices more than one and the
+   * feed has split it into a card each. Changes the poster's wash as well as
+   * its label: two cards for one campaign have to be tellable apart at a
+   * glance, and a word in the corner is not that.
+   */
+  platform?: Platform | null;
+  /**
+   * What to print as the pay, when it is this platform's rate rather than the
+   * call's own band. Undefined falls back to the call-wide figure, which is
+   * every card that is not platform-specific.
+   */
+  pay?: { amount: string; unit: string | null } | null;
 }) {
   const meta = callMeta(call);
   const spots = spotsLine(call.spots, chosenCount);
@@ -204,12 +221,19 @@ export function CallCard({
         className="block overflow-hidden rounded-[1.75rem] border border-neutral-200 transition-colors hover:border-neutral-400 dark:border-neutral-800 dark:hover:border-neutral-600"
       >
         <Poster
-          seed={posterSeed(call)}
+          /* The platform is part of the seed, so the two cards for one
+             campaign get two different washes rather than the same picture
+             twice with a different word on it. */
+          seed={platform ? `${posterSeed(call)}-${platform}` : posterSeed(call)}
           company={call.brandAccount.companyName}
           headline={call.title}
-          overline={call.vibe}
+          overline={
+            platform
+              ? [platformLabel(platform), call.vibe].filter(Boolean).join("  ·  ")
+              : call.vibe
+          }
           format={call.format}
-          pay={payParts(call)}
+          pay={pay === undefined ? payParts(call) : pay}
         />
 
         <div className="px-6 py-6 sm:px-8">

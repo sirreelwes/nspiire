@@ -1,5 +1,3 @@
-import { payLine } from "@/lib/calls/match";
-
 /**
  * The look of a call.
  *
@@ -136,19 +134,21 @@ function words(n: number): string {
 }
 
 /**
- * The one line under the title in the feed — format, pay and window, in the
- * order a creator decides in, with whatever is missing simply absent.
+ * The one line under the title in the feed — format and window, with whatever
+ * is missing simply absent.
+ *
+ * Pay is deliberately NOT here. It is the fact a creator decides on, and it
+ * used to sit third in a grey run-on with the format and the dates, which is
+ * where an eye skips. It belongs to the poster now (`Poster`'s `pay`), set
+ * large in the top right, and every surface that prints this line has that
+ * poster directly above it — so repeating it here would say the same number
+ * twice on one card.
  */
 export function callMeta(call: {
   format: string | null;
-  payRange: string | null;
-  payMinCents: number | null;
-  payMaxCents: number | null;
   postingWindow: string | null;
 }): string {
-  return [call.format, payLine(call), call.postingWindow]
-    .filter(Boolean)
-    .join("  ·  ");
+  return [call.format, call.postingWindow].filter(Boolean).join("  ·  ");
 }
 
 /**

@@ -98,6 +98,7 @@ export default async function EditCallPage(
           requirements: call.requirements,
           payMinCents: call.payMinCents,
           payMaxCents: call.payMaxCents,
+          payByPlatform: call.payByPlatform,
           budgetCents: call.budgetCents,
           postingWindow: call.postingWindow,
           spots: call.spots,

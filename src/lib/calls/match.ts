@@ -1,5 +1,22 @@
 import { formatMoney } from "@/lib/deals/terms";
 import { lookupFloor, parseGuardrails } from "@/lib/deals/guardrails";
+import {
+  MAX_POST_CENTS,
+  type PayBand,
+  type PayByPlatform,
+  normalizeBand,
+  parsePayByPlatform,
+  payBand,
+  payForPlatforms,
+} from "@/lib/calls/band";
+import type { Platform } from "@/lib/creators/onboarding";
+
+/* The band arithmetic lives in ./band.ts, which imports nothing at runtime so
+   that it can be tested without a bundler. Re-exported here because this is
+   the module the app has always asked for a price from, and moving a file
+   should not move anybody's import. */
+export { MAX_POST_CENTS, normalizeBand, payBand };
+export type { PayBand, PayByPlatform };
 
 /**
  * Price matching: which calls a creator is shown.
@@ -27,54 +44,6 @@ import { lookupFloor, parseGuardrails } from "@/lib/deals/guardrails";
  * matters: hiding a call a creator would have taken costs them the job, and
  * showing one they won't costs them a scroll.
  */
-
-/** Per POST, in cents. Equal ends are a flat rate, not a range. */
-export type PayBand = { minCents: number; maxCents: number };
-
-/**
- * $1,000,000 a post. Not a judgement about what work is worth — a bound so a
- * brand who leans on the zero key writes a big number rather than one that
- * stops being an integer.
- */
-export const MAX_POST_CENTS = 100_000_000;
-
-function clean(value: number | null | undefined): number | null {
-  if (value == null || !Number.isFinite(value) || value <= 0) return null;
-  return Math.min(Math.round(value), MAX_POST_CENTS);
-}
-
-/**
- * Two typed-in numbers into a band.
- *
- * One number means a flat rate, because a brand who fills in one box has said
- * a price, not half of something. Reversed ends are swapped rather than
- * rejected: a brand who types the bigger number first has still told us the
- * band, and refusing their call over the order of two fields would be this
- * app being pedantic with somebody else's money.
- */
-export function normalizeBand(
-  min: number | null | undefined,
-  max: number | null | undefined,
-): PayBand | null {
-  const lo = clean(min);
-  const hi = clean(max);
-  if (lo == null && hi == null) return null;
-  const a = lo ?? (hi as number);
-  const b = hi ?? (lo as number);
-  return a <= b ? { minCents: a, maxCents: b } : { minCents: b, maxCents: a };
-}
-
-/**
- * The band as stored. Read through the same normaliser that wrote it, so a row
- * from before the cap — or one an operator edited by hand — still reads as a
- * band rather than throwing the feed off.
- */
-export function payBand(call: {
-  payMinCents: number | null;
-  payMaxCents: number | null;
-}): PayBand | null {
-  return normalizeBand(call.payMinCents, call.payMaxCents);
-}
 
 /**
  * 40000 -> "400". The second half of a range, with the symbol already said.
@@ -143,6 +112,50 @@ export function payParts(call: {
 }
 
 /**
+ * payParts() for a creator answering on particular platforms.
+ *
+ * Same two shapes as payParts(), over the rolled-up band: one post reads "a
+ * post" and several read "for both posts" or "across 3 posts", because a
+ * creator looking at a doubled figure has to be able to see WHY it doubled.
+ * Saying "$2,000 a post" at somebody who is being asked for two posts is the
+ * one wrong sentence this function could produce.
+ *
+ * payRange is still the fallback for the calls that only ever had words, and
+ * words cannot be rolled up — a brand's "$400-800 a video" says nothing about
+ * what two videos cost, so a multi-platform selection on one of those old
+ * calls shows the words and no arithmetic.
+ */
+export function payPartsForPlatforms(
+  call: {
+    payMinCents: number | null;
+    payMaxCents: number | null;
+    payRange: string | null;
+  },
+  pay: PayByPlatform,
+  platforms: Platform[],
+): { amount: string; unit: string | null } | null {
+  const band = payForPlatforms(pay, payBand(call), platforms);
+  if (!band) {
+    const words = call.payRange?.trim();
+    return words ? { amount: words, unit: null } : null;
+  }
+  const posts = new Set(platforms).size;
+  const unit =
+    posts <= 1
+      ? "a post"
+      : posts === 2
+        ? "for both posts"
+        : "across " + posts + " posts";
+  if (band.minCents === band.maxCents) {
+    return { amount: formatMoney(band.minCents), unit };
+  }
+  return {
+    amount: "$" + dollars(band.minCents) + "\u2013" + dollars(band.maxCents),
+    unit,
+  };
+}
+
+/**
  * The floor this call has to clear, in cents. Null means the creator hasn't
  * named one.
  *
@@ -188,14 +201,23 @@ export function reachesFloor(
     payMinCents: number | null;
     payMaxCents: number | null;
     format: string | null;
+    payByPlatform?: unknown;
   },
   guardrails: unknown,
 ): boolean {
-  const band = payBand(call);
-  if (!band) return true;
   const floor = floorFor(guardrails, call.format);
   if (floor == null) return true;
-  return band.maxCents >= floor;
+
+  // The best this call pays ANYWHERE, since a creator only has to clear one
+  // platform to answer it. A campaign paying $300 on Instagram and $900 on
+  // TikTok must not be hidden from a creator with an $800 floor and a TikTok
+  // audience: here the call-wide band is a fallback, never a ceiling.
+  const bands = [
+    payBand(call),
+    ...Object.values(parsePayByPlatform(call.payByPlatform)),
+  ].filter((b): b is PayBand => b != null);
+  if (bands.length === 0) return true;
+  return Math.max(...bands.map((b) => b.maxCents)) >= floor;
 }
 
 /** "$300 a post" — the creator's own floor, said back to them. */

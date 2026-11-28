@@ -12,24 +12,24 @@ datasource db {
 }
 
 model Creator {
-  id            String   @id @default(cuid())
-  name          String
-  email         String   @unique
-  niche         String?
+  id               String            @id @default(cuid())
+  name             String
+  email            String            @unique
+  niche            String?
   // Linked social accounts
-  socials       SocialAccount[]
+  socials          SocialAccount[]
   // Negotiation guardrails: floor rates, deliverable limits, usage-rights
   // limits, exclusivity limits, do-not-work-with list. JSON for MVP.
-  guardrails    Json     @default("{}")
+  guardrails       Json              @default("{}")
   // Rate card per deliverable type
-  rateCard      Json     @default("{}")
+  rateCard         Json              @default("{}")
   // Voice/style samples for Pitch agent
-  voiceProfile  Json     @default("{}")
+  voiceProfile     Json              @default("{}")
   // Approval policy: which gates require human sign-off (default: all)
-  approvalPolicy Json    @default("{}")
-  deals         Deal[]
-  opportunities Opportunity[]
-  brandInterest BrandInterest[]
+  approvalPolicy   Json              @default("{}")
+  deals            Deal[]
+  opportunities    Opportunity[]
+  brandInterest    BrandInterest[]
   callApplications CallApplication[]
 
   /// Whether this creator appears on the roster brands browse.
@@ -62,12 +62,12 @@ model Creator {
   /// It doubles as the "is this a real person" check the product always
   /// needed. A creator who has cleared Stripe's checks has a verified
   /// identity and a bank account in their own name.
-  stripeAccountId String?  @unique
+  stripeAccountId String? @unique
   /// Stripe's own answer to "can this account receive money yet", copied over
   /// when onboarding finishes. Never inferred from stripeAccountId being set:
   /// an account can exist for weeks with onboarding half-finished, and paying
   /// into one that isn't ready fails at the worst possible moment.
-  payoutsEnabled  Boolean  @default(false)
+  payoutsEnabled  Boolean @default(false)
 
   /// --- Membership ---
   ///
@@ -107,22 +107,24 @@ model Creator {
   /// Nothing writes it yet — there is no checkout. See BILLING_OPEN.
   membershipPaidUntil DateTime?
 
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  legalAcceptances LegalAcceptance[]
 
   @@index([membership])
 }
 
 model SocialAccount {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   creatorId     String
-  creator       Creator  @relation(fields: [creatorId], references: [id])
+  creator       Creator   @relation(fields: [creatorId], references: [id])
   platform      Platform
   handle        String
   followerCount Int?
   // Shape defined by AudienceMetricsSchema in lib/creators/metrics.ts. Carries
   // its own `source` so a hand-entered figure never looks like a synced one.
-  metrics       Json     @default("{}")
+  metrics       Json      @default("{}")
   lastSyncedAt  DateTime?
 
   // Platform OAuth connection. Null until the creator connects the account.
@@ -131,7 +133,7 @@ model SocialAccount {
   accessToken    String?
   refreshToken   String?
   tokenExpiresAt DateTime?
-  scopes         String[] @default([])
+  scopes         String[]  @default([])
 
   @@unique([platform, handle])
   @@index([creatorId])
@@ -149,24 +151,24 @@ enum Platform {
 }
 
 model Brand {
-  id            String   @id @default(cuid())
-  name          String   @unique
-  website       String?
-  category      String?
+  id                String         @id @default(cuid())
+  name              String         @unique
+  website           String?
+  category          String?
   // Evidence of creator-sponsorship activity (which creators, platforms, formats)
-  sponsorSignals Json    @default("{}")
-  contacts      Contact[]
-  opportunities Opportunity[]
-  deals         Deal[]
+  sponsorSignals    Json           @default("{}")
+  contacts          Contact[]
+  opportunities     Opportunity[]
+  deals             Deal[]
   // Per-brand relationship memory: tone, history, preferences
-  relationshipNotes Json @default("{}")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  accounts      BrandAccount[]
+  relationshipNotes Json           @default("{}")
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  accounts          BrandAccount[]
   /// One line on what the company IS — not why they fit. Shown on the card
   /// before anything is expanded, so a creator can skim a shortlist without
   /// reading four paragraphs.
-  summary       String?
+  summary           String?
 
   /// The company's own wordmark, taken off their own website and rebuilt as
   /// pure geometry — see lib/brands/logo.ts for why none of their markup is
@@ -182,9 +184,9 @@ model Brand {
 }
 
 model Contact {
-  id        String  @id @default(cuid())
+  id        String   @id @default(cuid())
   brandId   String
-  brand     Brand   @relation(fields: [brandId], references: [id])
+  brand     Brand    @relation(fields: [brandId], references: [id])
   name      String?
   email     String?
   role      String?
@@ -196,54 +198,54 @@ model Contact {
 
 // A scored lead produced by Scout, before any outreach
 model Opportunity {
-  id          String   @id @default(cuid())
-  creatorId   String
-  creator     Creator  @relation(fields: [creatorId], references: [id])
-  brandId     String
-  brand       Brand    @relation(fields: [brandId], references: [id])
-  fitScore    Float    // 0–1, Scout's fit vs. niche/audience/rates/guardrails
-  rationale   String   // why Scout thinks this is a fit
+  id               String            @id @default(cuid())
+  creatorId        String
+  creator          Creator           @relation(fields: [creatorId], references: [id])
+  brandId          String
+  brand            Brand             @relation(fields: [brandId], references: [id])
+  fitScore         Float // 0–1, Scout's fit vs. niche/audience/rates/guardrails
+  rationale        String // why Scout thinks this is a fit
   // The checkable claim behind the fit — a sponsorship they've run, an
   // ambassador programme. Kept separate from rationale so a human can verify
   // the fact without re-reading the argument.
-  evidence        String?
-  suggestedFormat String?
-  status      OpportunityStatus @default(SOURCED)
-  deal        Deal?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@unique([creatorId, brandId])
+  evidence         String?
+  suggestedFormat  String?
+  status           OpportunityStatus @default(SOURCED)
+  deal             Deal?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
   // --- Outreach draft ---
   // The actual email the creator reads and approves. Drafted on demand by the
   // Pitch agent, not for every brand Scout finds. draftApprovedAt is what makes
   // "approve outreach" mean approving WORDS rather than a status change.
   draftSubject     String?
-  draftBody        String?  @db.Text
+  draftBody        String?           @db.Text
   draftGeneratedAt DateTime?
   draftApprovedAt  DateTime?
+
+  @@unique([creatorId, brandId])
 }
 
 enum OpportunityStatus {
   SOURCED
-  QUALIFIED   // human-approved for outreach
-  REJECTED    // creator said no
-  CONVERTED   // became a Deal
+  QUALIFIED // human-approved for outreach
+  REJECTED // creator said no
+  CONVERTED // became a Deal
 }
 
 // Deal state machine — blueprint §4. Transitions ONLY via lib/deals/stateMachine.ts
 model Deal {
-  id            String    @id @default(cuid())
+  id            String       @id @default(cuid())
   creatorId     String
-  creator       Creator   @relation(fields: [creatorId], references: [id])
+  creator       Creator      @relation(fields: [creatorId], references: [id])
   brandId       String
-  brand         Brand     @relation(fields: [brandId], references: [id])
-  opportunityId String?   @unique
+  brand         Brand        @relation(fields: [brandId], references: [id])
+  opportunityId String?      @unique
   opportunity   Opportunity? @relation(fields: [opportunityId], references: [id])
-  state         DealState @default(PITCHED)
+  state         DealState    @default(PITCHED)
   // Live negotiated terms: rate, deliverables, usage rights, exclusivity,
   // payment schedule, kill fee, disclosure requirements
-  terms         Json      @default("{}")
+  terms         Json         @default("{}")
 
   // --- Creator approval of the terms ---
   // A creator must approve the material terms before a contract can be sent.
@@ -255,13 +257,13 @@ model Deal {
   // Set when the creator asks for changes instead of approving.
   creatorTermsNote         String?
 
-  transitions   DealTransition[]
-  interactions  Interaction[]
-  contracts     Contract[]
-  deliverables  Deliverable[]
-  submissions   Submission[]
-  invoices      Invoice[]
-  fundings      Funding[]
+  transitions  DealTransition[]
+  interactions Interaction[]
+  contracts    Contract[]
+  deliverables Deliverable[]
+  submissions  Submission[]
+  invoices     Invoice[]
+  fundings     Funding[]
 
   // Where this deal came from, when it was born of a mutual yes on one of the
   // two-sided surfaces rather than from Scout. At most one is ever set, and a
@@ -269,8 +271,8 @@ model Deal {
   fromApplication CallApplication?
   fromInterest    BrandInterest?
 
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 enum DealState {
@@ -289,16 +291,16 @@ enum DealState {
 
 // Append-only log of every state change — the terms-advisor training data
 model DealTransition {
-  id        String    @id @default(cuid())
-  dealId    String
-  deal      Deal      @relation(fields: [dealId], references: [id])
-  fromState DealState
-  toState   DealState
-  actor     String    // agent name or "human:<userId>"
+  id            String    @id @default(cuid())
+  dealId        String
+  deal          Deal      @relation(fields: [dealId], references: [id])
+  fromState     DealState
+  toState       DealState
+  actor         String // agent name or "human:<userId>"
   // Snapshot of terms at transition time (anonymizable for benchmarks)
-  termsSnapshot Json  @default("{}")
-  note      String?
-  createdAt DateTime  @default(now())
+  termsSnapshot Json      @default("{}")
+  note          String?
+  createdAt     DateTime  @default(now())
 }
 
 // Every agent/human touch on a deal: emails sent/received, approvals, escalations
@@ -306,9 +308,9 @@ model Interaction {
   id        String   @id @default(cuid())
   dealId    String
   deal      Deal     @relation(fields: [dealId], references: [id])
-  channel   String   // email | dashboard | system
-  direction String   // outbound | inbound | internal
-  actor     String   // pitch | negotiator | counsel | books | human:<id> | brand
+  channel   String // email | dashboard | system
+  direction String // outbound | inbound | internal
+  actor     String // pitch | negotiator | counsel | books | human:<id> | brand
   subject   String?
   body      String?
   // For outbound agent messages: was this gated, and who approved
@@ -317,20 +319,20 @@ model Interaction {
 }
 
 model Contract {
-  id         String   @id @default(cuid())
+  id         String         @id @default(cuid())
   dealId     String
-  deal       Deal     @relation(fields: [dealId], references: [id])
-  version    Int      @default(1)
+  deal       Deal           @relation(fields: [dealId], references: [id])
+  version    Int            @default(1)
   templateId String?
   // Structured terms the doc was generated from
-  terms      Json     @default("{}")
+  terms      Json           @default("{}")
   fileUrl    String?
   status     ContractStatus @default(DRAFT)
   // Counsel's redline flags on inbound contracts (perpetual usage, broad exclusivity…)
-  riskFlags  Json     @default("[]")
+  riskFlags  Json           @default("[]")
   sentAt     DateTime?
   signedAt   DateTime?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime       @default(now())
 }
 
 enum ContractStatus {
@@ -341,31 +343,31 @@ enum ContractStatus {
 }
 
 model Deliverable {
-  id          String   @id @default(cuid())
-  dealId      String
-  deal        Deal     @relation(fields: [dealId], references: [id])
-  platform    Platform
-  format      String   // dedicated video, integration, story set, post…
-  dueAt       DateTime?
-  postedUrl   String?
+  id         String    @id @default(cuid())
+  dealId     String
+  deal       Deal      @relation(fields: [dealId], references: [id])
+  platform   Platform
+  format     String // dedicated video, integration, story set, post…
+  dueAt      DateTime?
+  postedUrl  String?
   // FTC disclosure checklist state
-  disclosure  Json     @default("{}")
-  status      String   @default("pending")
-  createdAt   DateTime @default(now())
+  disclosure Json      @default("{}")
+  status     String    @default("pending")
+  createdAt  DateTime  @default(now())
 }
 
 model Invoice {
-  id         String   @id @default(cuid())
-  dealId     String
-  deal       Deal     @relation(fields: [dealId], references: [id])
+  id          String        @id @default(cuid())
+  dealId      String
+  deal        Deal          @relation(fields: [dealId], references: [id])
   amountCents Int
-  currency   String   @default("USD")
-  status     InvoiceStatus @default(DRAFT)
+  currency    String        @default("USD")
+  status      InvoiceStatus @default(DRAFT)
   // CardPointe refs (gateway txn ids, ACH refs) — MVP tracks, never holds funds
-  paymentRefs Json    @default("{}")
-  dueAt      DateTime?
-  paidAt     DateTime?
-  createdAt  DateTime @default(now())
+  paymentRefs Json          @default("{}")
+  dueAt       DateTime?
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
 }
 
 enum InvoiceStatus {
@@ -476,18 +478,18 @@ enum FundingStatus {
 
 // Anonymized closed-deal terms — the P4 moat. Written on PAID transition.
 model TermsBenchmark {
-  id            String   @id @default(cuid())
-  niche         String
-  platform      Platform
-  followerBand  String   // e.g. "500K-1M"
-  format        String
-  usageRights   String?
-  exclusivity   String?
-  amountCents   Int
-  currency      String   @default("USD")
-  source        String   @default("internal") // internal | external
-  closedAt      DateTime
-  createdAt     DateTime @default(now())
+  id           String   @id @default(cuid())
+  niche        String
+  platform     Platform
+  followerBand String // e.g. "500K-1M"
+  format       String
+  usageRights  String?
+  exclusivity  String?
+  amountCents  Int
+  currency     String   @default("USD")
+  source       String   @default("internal") // internal | external
+  closedAt     DateTime
+  createdAt    DateTime @default(now())
 }
 
 /// A brand's LOGIN, deliberately separate from the Brand record.
@@ -554,6 +556,8 @@ model BrandAccount {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  legalAcceptances LegalAcceptance[]
+
   @@index([membership])
 }
 
@@ -581,8 +585,8 @@ enum AccountKind {
 /// answer "is this still happening" is to watch BrandAccount fill up again,
 /// which is how the first eight rows got in.
 model SignupAttempt {
-  id     String @id @default(cuid())
-  ipHash String
+  id        String   @id @default(cuid())
+  ipHash    String
   /// Which check turned it away, or "ok". Says which defence is doing the work
   /// and whether the shape of the traffic has changed. See lib/signup/gate.ts.
   outcome   String
@@ -613,7 +617,7 @@ model SoundBrief {
 
   interests BrandInterest[]
   calls     Call[]
-  createdAt DateTime @default(now())
+  createdAt DateTime        @default(now())
 
   @@index([brandAccountId])
 }
@@ -636,23 +640,23 @@ model BrandInterest {
   creator        Creator      @relation(fields: [creatorId], references: [id])
 
   /// What the brand is thinking — the creator sees this when deciding.
-  note String?
+  note    String?
   /// Which song, when the account is a manager or label.
   briefId String?
   brief   SoundBrief? @relation(fields: [briefId], references: [id])
 
-  status     InterestStatus @default(SENT)
-  decidedAt  DateTime?
+  status    InterestStatus @default(SENT)
+  decidedAt DateTime?
 
   /// The deal this acceptance became, once an operator converted it. Null
   /// while it is still owed — and this column, rather than an inference from
   /// timestamps, is what says the hand-off happened. Without it a converted
   /// acceptance either reappears in the queue for ever or a second, genuine
   /// campaign with the same brand silently never appears at all.
-  dealId     String?        @unique
-  deal       Deal?          @relation(fields: [dealId], references: [id])
+  dealId String? @unique
+  deal   Deal?   @relation(fields: [dealId], references: [id])
 
-  createdAt  DateTime       @default(now())
+  createdAt DateTime @default(now())
 
   @@unique([brandAccountId, creatorId])
   @@index([creatorId, status])
@@ -760,15 +764,31 @@ model Call {
   /// difference between a product that is thin and one that is shut.
   requirements Json @default("{}")
 
-  status   CallStatus @default(PENDING)
+  /// What this call pays on each platform it prices, in cents. PayByPlatform
+  /// in lib/calls/band.ts: { "TIKTOK": { "minCents": 120000, "maxCents": 0 } }
+  /// with the same two-number band payMinCents/payMaxCents holds.
+  ///
+  /// `{}` means the call pays one rate wherever the post goes — the call-wide
+  /// band — which is every call written before this column and still the
+  /// common case. A platform named here replaces that band for that platform
+  /// only; one left out falls back to it, so pricing TikTok does not quietly
+  /// make an Instagram post free.
+  ///
+  /// A map rather than two more Int columns because a brand prices the
+  /// platforms it cares about out of eight, and because it then has the same
+  /// shape as `requirements` — the two are read together on every surface
+  /// that asks "can this creator answer, and for how much".
+  payByPlatform Json @default("{}")
+
+  status     CallStatus @default(PENDING)
   /// After this, the call stops taking hands. Null means open until closed.
-  closesAt DateTime?
+  closesAt   DateTime?
   /// Why a call was turned down, shown to the brand that wrote it.
   reviewNote String?
 
   applications CallApplication[]
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
 
   @@index([status, createdAt])
   @@index([brandAccountId])
@@ -818,15 +838,29 @@ model CallApplication {
   /// get past it would put a made-up figure on a real deal.
   offerCents Int?
 
+  /// Which platforms this hand is for, and therefore what it is worth: the
+  /// roll-up in payForPlatforms() adds one band per platform named here.
+  ///
+  /// Empty is every hand raised before this column — answered on whatever the
+  /// creator had, priced by the call-wide band — and it is also what a call
+  /// that prices nothing per platform keeps writing.
+  ///
+  /// A creator may only name a platform they are VERIFIED on and that clears
+  /// this call's own minimum for it. The raiseHand action re-runs
+  /// qualifiedPlatforms() against the session's own audience rather than
+  /// trusting the checkboxes: this list is what the brand is quoted, so a
+  /// forged form field would be a forged price.
+  platforms Platform[] @default([])
+
   status    ApplicationStatus @default(RAISED)
   decidedAt DateTime?
 
   /// The deal this choice became, once an operator converted it. Null while it
   /// is still owed. Same reasoning as BrandInterest.dealId.
-  dealId    String?           @unique
-  deal      Deal?             @relation(fields: [dealId], references: [id])
+  dealId String? @unique
+  deal   Deal?   @relation(fields: [dealId], references: [id])
 
-  createdAt DateTime          @default(now())
+  createdAt DateTime @default(now())
 
   @@unique([callId, creatorId])
   @@index([creatorId, status])
@@ -862,19 +896,19 @@ enum ApplicationStatus {
 /// rather than as three tracks of versions. Splitting them needs the
 /// taxonomy above, so it waits on the same data.
 model Submission {
-  id        String @id @default(cuid())
-  dealId    String
-  deal      Deal   @relation(fields: [dealId], references: [id])
+  id      String @id @default(cuid())
+  dealId  String
+  deal    Deal   @relation(fields: [dealId], references: [id])
   /// 1, 2, 3… A revision is a new row, never an edit.
-  version   Int
+  version Int
 
   /// Where the brand can watch it: an unlisted upload, a Drive file, a review
   /// tool — a link the creator already has. Not an upload into Nspiire, which
   /// is storage and a player before it is a loop.
-  url       String
+  url  String
   /// What the creator wants to say about this cut. Optional: a link with
   /// nothing attached is still a submission.
-  note      String?
+  note String?
 
   status     SubmissionStatus @default(PENDING)
   /// The brand's words when it asks for changes, shown to the creator
@@ -909,4 +943,83 @@ enum SubmissionStatus {
   PENDING
   ACCEPTED
   CHANGES_REQUESTED
+}
+
+/// A record that somebody was shown a legal document, and accepted it.
+///
+/// This table is the difference between having terms and having agreed terms.
+/// Before it there was no acceptance record of any kind — no `termsAcceptedAt`,
+/// no version, nothing — which left every clause in legal/ unenforceable: the
+/// payment-agency appointment the money-transmitter analysis rests on, the
+/// platform fee, the chargeback recourse, the roster non-circumvention, the
+/// 18+ rule. See legal/compliance.md § 9.
+///
+/// ONE ROW PER DOCUMENT, never one row meaning "agreed to everything". That is
+/// the whole design. California's Automatic Renewal Law requires consent to an
+/// auto-renewal to be obtained SEPARATELY from the rest of the contract, and an
+/// arbitration clause has to be separately conspicuous to bind at all. Bundled
+/// consent to those is consent to neither, so separation is structural here
+/// rather than a convention a form could quietly drop.
+///
+/// Append-only. There is no update path and no `updatedAt`: an acceptance is
+/// something that happened at a moment, and a withdrawal is a new fact, not an
+/// edit to an old one. The same reasoning as Funding and DealTransition.
+model LegalAcceptance {
+  id String @id @default(cuid())
+
+  document LegalDocument
+  /// The version accepted, e.g. "2026-11-28". Bumping it is a deliberate act —
+  /// see DOCUMENTS in src/lib/legal/documents.ts.
+  version  String
+  /// SHA-256 of the exact text that version holds, from the snapshot committed
+  /// at src/lib/legal/text/. Stored on the row rather than looked up, so the
+  /// record survives the registry being edited: what this person agreed to is
+  /// a fact about the past and must not be re-derived from today's code.
+  textHash String
+
+  /// Exactly one of these is set. Not an enum + id, because a foreign key that
+  /// actually constrains is worth more here than a tidier shape.
+  creatorId      String?
+  creator        Creator?      @relation(fields: [creatorId], references: [id])
+  brandAccountId String?
+  brandAccount   BrandAccount? @relation(fields: [brandAccountId], references: [id])
+
+  /// Where in the product it happened — "creator:set-password",
+  /// "brand:apply", "creator:payout-setup". A version and a hash say WHAT was
+  /// agreed; this says at which moment they were asked, which is the question
+  /// a regulator asks about a subscription.
+  gate String
+
+  /// The address and client it came from. RAW, deliberately, where
+  /// SignupAttempt hashes the address — the two tables want opposite things.
+  /// That one needs to recognise a repeat without learning who anyone is; this
+  /// one exists to be shown to a regulator or a court, and a hashed IP cannot
+  /// be explained to either. Noted in the Privacy Policy for that reason.
+  ip        String?
+  userAgent String?
+
+  acceptedAt DateTime @default(now())
+
+  @@index([creatorId, document])
+  @@index([brandAccountId, document])
+  @@index([document, version])
+}
+
+enum LegalDocument {
+  /// The creator-facing Terms of Service at /terms.
+  CREATOR_TERMS
+  /// The brand-facing terms. No such page exists yet — legal/brand-terms.md
+  /// is the draft, and this value is here so the gate can be wired the day it
+  /// does rather than needing a migration then.
+  BRAND_TERMS
+  PRIVACY_POLICY
+  /// The appointment of Nspiire as the creator's limited agent to receive a
+  /// brand's payment — /terms § Payments. Acknowledged AGAIN at payout setup,
+  /// separately from the terms as a whole, because that is the moment it
+  /// becomes operative and because the exemption it secures turns on the
+  /// payee's own written appointment.
+  PAYMENT_AGENCY
+  /// Consent to the membership subscription renewing. Separate by law. Nothing
+  /// records this yet — BILLING_OPEN is false and there is no checkout.
+  MEMBERSHIP_AUTORENEWAL
 }
