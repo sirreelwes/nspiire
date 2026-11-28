@@ -6,6 +6,11 @@
 -- creators who meet that call's audience requirement, and never on the public
 -- /campaigns feed.
 --
--- Additive: deployed code that predates it never selects the column.
-CREATE TYPE "CallVisibility" AS ENUM ('PUBLIC', 'QUALIFIED');
-ALTER TABLE "Call" ADD COLUMN "visibility" "CallVisibility" NOT NULL DEFAULT 'PUBLIC';
+-- Additive, and idempotent: scripts/ensure-schema.cjs applies these same
+-- statements during the production build, so `prisma migrate deploy` may meet
+-- a database that already has them.
+DO $$ BEGIN
+  CREATE TYPE "CallVisibility" AS ENUM ('PUBLIC', 'QUALIFIED');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+ALTER TABLE "Call" ADD COLUMN IF NOT EXISTS "visibility" "CallVisibility" NOT NULL DEFAULT 'PUBLIC';
