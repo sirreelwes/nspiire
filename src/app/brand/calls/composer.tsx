@@ -86,12 +86,15 @@ function money(cents: number | null): string {
 export function CallComposer({
   brandAccountId,
   companyName,
+  logoSvg,
   music,
   briefs,
   existing,
 }: {
   brandAccountId: string;
   companyName: string;
+  /** Their wordmark, so the preview shows the poster creators will see. */
+  logoSvg?: string | null;
   music: boolean;
   briefs: { id: string; artistName: string; mood: string | null }[];
   existing?: ExistingCall;
@@ -134,6 +137,7 @@ export function CallComposer({
         <Poster
           seed={posterSeed({ brandAccountId, title: headline })}
           company={companyName}
+          logoSvg={logoSvg}
           headline={headline || "Your campaign name goes here"}
           format={format}
           pay={pay}

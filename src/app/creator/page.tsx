@@ -120,7 +120,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
         applications: { none: { creatorId: creator.id } },
       },
       include: {
-        brandAccount: { select: { companyName: true } },
+        brandAccount: { select: { companyName: true, brand: { select: { logoSvg: true } } } },
         brief: { select: { artistName: true, trackUrl: true } },
         _count: { select: { applications: { where: { status: "CHOSEN" } } } },
       },
@@ -134,7 +134,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
       include: {
         call: {
           include: {
-            brandAccount: { select: { companyName: true } },
+            brandAccount: { select: { companyName: true, brand: { select: { logoSvg: true } } } },
             brief: { select: { artistName: true, trackUrl: true } },
             _count: { select: { applications: { where: { status: "CHOSEN" } } } },
           },

@@ -36,7 +36,11 @@ export type CallCardData = {
   postingWindow: string | null;
   spots: number | null;
   closesAt: Date | null;
-  brandAccount: { companyName: string };
+  brandAccount: {
+    companyName: string;
+    /** The brand's own wordmark, when one is stored — see BrandMark. */
+    brand?: { logoSvg: string | null } | null;
+  };
   brief?: { artistName: string; trackUrl: string } | null;
 };
 
@@ -44,6 +48,7 @@ export type CallCardData = {
 export function Poster({
   seed,
   company,
+  logoSvg,
   headline,
   format,
   pay,
@@ -52,6 +57,13 @@ export function Poster({
 }: {
   seed: string;
   company: string;
+  /**
+   * The brand's own wordmark (Brand.logoSvg), set in place of the typed name
+   * when there is one. Same trust story as BrandMark: this string was built by
+   * lib/brands/logo.ts out of parsed geometry, never copied from a page, and
+   * it paints in currentColor, so it comes out white on the wash.
+   */
+  logoSvg?: string | null;
   /**
    * The call's title, set at the foot of the poster where the brand's "three
    * words for the feeling" used to stand. The brand's name is the largest
@@ -93,13 +105,27 @@ export function Poster({
           overflow-hidden, and a long brand name or a wide band at 375px
           must drop to a second line, not lose its last characters. */}
       <div className="relative z-10 min-w-0">
-        <p
-          className={`break-words font-display font-semibold uppercase leading-[0.95] tracking-tight text-white ${
-            tall ? "text-4xl sm:text-6xl" : "text-3xl sm:text-5xl"
-          }`}
-        >
-          {company}
-        </p>
+        {logoSvg ? (
+          /* Height-led, like the typed name's cap height, and capped in
+             width so a long wordmark shrinks to fit the card instead of
+             running off it. */
+          <span
+            role="img"
+            aria-label={company}
+            className={`block max-w-full text-white [&>svg]:block [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full ${
+              tall ? "h-9 sm:h-14" : "h-7 sm:h-11"
+            }`}
+            dangerouslySetInnerHTML={{ __html: logoSvg }}
+          />
+        ) : (
+          <p
+            className={`break-words font-display font-semibold uppercase leading-[0.95] tracking-tight text-white ${
+              tall ? "text-4xl sm:text-6xl" : "text-3xl sm:text-5xl"
+            }`}
+          >
+            {company}
+          </p>
+        )}
 
         {pay &&
           (pay.unit ? (
@@ -206,6 +232,7 @@ export function CallCard({
         <Poster
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
+          logoSvg={call.brandAccount.brand?.logoSvg}
           headline={call.title}
           format={call.format}
           pay={pay}
