@@ -14,7 +14,6 @@ import {
   effectiveRequirements,
   freeByReach,
   freeByUncheckedReach,
-  hasAccess,
   meetsFollowerFloor,
   meetsRequirements,
   membershipPrice,
@@ -23,7 +22,6 @@ import {
   requirementsLine,
   seesFullBrief,
   shortfalls,
-  standingOf,
   tierOf,
   withPricedPlatforms,
 } from "./standing.ts";
@@ -333,12 +331,10 @@ test("the reach route changes nothing about who pays", () => {
   // High reach, small following: still under the house line for ACCESS. That
   // line is followers-only on purpose — what a brand may ask for and what
   // Nspiire charges are two different decisions.
-  const standing = standingOf(
-    { membershipPaidUntil: null },
-    [on("TIKTOK", 255, 9_496)],
-    now,
+  assert.equal(
+    tierOf({ membershipPaidUntil: null }, [on("TIKTOK", 255, 9_496)], now),
+    "FREE",
   );
-  assert.equal(standing, BILLING_OPEN ? "UNPAID" : "GRACE");
   assert.equal(freeByReach([on("TIKTOK", 255, 9_496)]), false);
 });
 
@@ -402,15 +398,13 @@ test("a follower count nobody checked is not a free membership", () => {
   assert.equal(freeByReach([claimed("INSTAGRAM", 9), on("TIKTOK", 80_000)]), true);
 });
 
-test("standing follows the checked numbers, not the typed ones", () => {
+test("the membership follows the checked numbers, not the typed ones", () => {
   const now = new Date("2026-11-27T00:00:00Z");
   const unpaid = { membershipPaidUntil: null };
-  assert.equal(standingOf(unpaid, [on("TIKTOK", 80_000)], now), "FREE_BY_REACH");
-  // Nobody is locked out by this — under the line without billing open is
-  // GRACE, which still has access. See hasAccess().
-  const standing = standingOf(unpaid, [claimed("TIKTOK", 80_000)], now);
-  assert.equal(standing, BILLING_OPEN ? "UNPAID" : "GRACE");
-  assert.equal(hasAccess(standing), !BILLING_OPEN);
+  assert.equal(tierOf(unpaid, [on("TIKTOK", 80_000)], now), "PRO");
+  // Nobody is locked out by this. A figure nobody has read does not buy Pro,
+  // and what it leaves them on is Free — which still reads every public call.
+  assert.equal(tierOf(unpaid, [claimed("TIKTOK", 80_000)], now), "FREE");
 });
 
 test("the copy may only name a number we read ourselves", () => {

@@ -263,6 +263,7 @@ export function CallCard({
   requirement,
   qualifiedOnly,
   platform,
+  pay: payOverride,
 }: {
   call: CallCardData;
   href: string;
@@ -282,8 +283,15 @@ export function CallCard({
   qualifiedOnly?: boolean;
   /** Set when a per-platform price has split this call into a card each. */
   platform?: Platform | null;
+  /**
+   * What THIS card pays, when a per-platform price has split the call. Left
+   * undefined on an ordinary card, which falls back to the call-wide band —
+   * `null` is a real answer and means this platform has no figure, so it
+   * cannot be collapsed into "no override given".
+   */
+  pay?: { amount: string; unit: string | null } | null;
 }) {
-  const pay = payParts(call);
+  const pay = payOverride !== undefined ? payOverride : payParts(call);
   // With the Pays / Followers row below, the pay is already said in words;
   // the caption keeps format and dates only rather than saying it a third time.
   const meta = requirement
