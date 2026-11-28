@@ -169,6 +169,8 @@ export function CallCard({
    * can still read it, and the number is the only thing in the way.
    */
   needs,
+  requirement,
+  qualifiedOnly,
 }: {
   call: CallCardData;
   href: string;
@@ -176,8 +178,23 @@ export function CallCard({
   forYou?: boolean;
   standing?: string | null;
   needs?: string | null;
+  /**
+   * The audience this call asks for, from requirementsLine() — printed on
+   * every card that passes it, whether or not the viewer clears it, because
+   * "what does it pay and am I big enough" are the two questions a creator
+   * scrolls the feed with. `needs` is the separate, quieter mark that says
+   * THIS viewer is under it.
+   */
+  requirement?: string | null;
+  /** The brand limited this call to qualified creators. */
+  qualifiedOnly?: boolean;
 }) {
-  const meta = callMeta(call);
+  const pay = payParts(call);
+  // With the Pays / Followers row below, the pay is already said in words;
+  // the caption keeps format and dates only rather than saying it a third time.
+  const meta = requirement
+    ? [call.format, call.postingWindow].filter(Boolean).join("  ·  ")
+    : callMeta(call);
   const spots = spotsLine(call.spots, chosenCount);
   const closes = closesIn(call.closesAt);
 
@@ -198,7 +215,7 @@ export function CallCard({
           company={call.brandAccount.companyName}
           vibe={overline}
           format={call.format}
-          pay={payParts(call)}
+          pay={pay}
         />
 
         <div className="px-6 py-6 sm:px-8">
@@ -213,7 +230,7 @@ export function CallCard({
               same colour as one you can. */}
           {needs && (
             <p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-neutral-400 sm:text-sm">
-              Needs {needs}
+              Over your numbers — needs {needs}
             </p>
           )}
 
@@ -230,6 +247,34 @@ export function CallCard({
           {call.brief && (
             <p className="mt-2 text-base leading-snug text-neutral-500">
               The song is {call.brief.artistName}&apos;s.
+            </p>
+          )}
+
+          {/* The two numbers, side by side and in words, under the poster
+              that already sets the pay large. A card that only said the pay
+              in the wash would leave "how big do I have to be" to the detail
+              page, and that is the question that decides whether to tap. */}
+          {requirement && (
+            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+              <div>
+                <dt className="text-xs uppercase tracking-[0.14em] text-neutral-400">
+                  Pays
+                </dt>
+                <dd className="mt-1 text-base font-medium">
+                  {pay ? `${pay.amount}${pay.unit ? ` ${pay.unit}` : ""}` : "Not listed"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-[0.14em] text-neutral-400">
+                  Followers needed
+                </dt>
+                <dd className="mt-1 text-base font-medium">{requirement}</dd>
+              </div>
+            </dl>
+          )}
+          {qualifiedOnly && (
+            <p className="mt-3 text-xs uppercase tracking-[0.14em] text-neutral-400">
+              Only shown to qualified creators
             </p>
           )}
 

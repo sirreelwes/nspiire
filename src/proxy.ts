@@ -12,7 +12,9 @@ import type { NextRequest } from "next/server";
  *
  * What stays public, and why:
  *   /              the marketing page
- *   /creator/start the four steps it sends a creator to
+ *   /campaigns     the public campaign calls "Get Nspiired" opens, and each
+ *                  call's join prompt at /campaigns/<id>
+ *   /creator/start the four steps behind "How it works"
  *   /creator/apply and the form at the end of them
  *   /login         obviously
  *   /terms         TikTok's review needs both of these reachable without
@@ -66,6 +68,14 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
+
+  // The public campaign feed and every call on it. A prefix rather than
+  // entries in the set because each call is its own path. They only ever
+  // read PUBLIC calls — see lib/calls/public.ts — and redirect a signed-in
+  // member into /creator/calls.
+  if (pathname === "/campaigns" || pathname.startsWith("/campaigns/")) {
+    return NextResponse.next();
+  }
 
   // Two different audiences, two different cookies. A creator session must NOT
   // open the operator console, and the operator cookie is not a creator

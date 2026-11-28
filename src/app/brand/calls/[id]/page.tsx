@@ -195,8 +195,10 @@ export default async function BrandCallPage(
             </p>
           )}
           <p className="mt-2 text-base text-[var(--ink-soft)]">
-            Open to creators with {wants}. Everyone sees it; these are the ones
-            who can answer.
+            Open to creators with {wants}.{" "}
+            {call.visibility === "QUALIFIED"
+              ? "Only they can see it — it is not on the public feed."
+              : "Anyone on Nspiire can see it, including people browsing before they join; these are the ones who can answer."}
           </p>
           <p className="mt-6">
             <Link

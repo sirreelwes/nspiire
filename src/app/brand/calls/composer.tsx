@@ -67,6 +67,8 @@ export type ExistingCall = {
   spots: number | null;
   /** Call.requirements, as stored. Read through effectiveRequirements(). */
   requirements: unknown;
+  /** Call.visibility — "PUBLIC" or "QUALIFIED". */
+  visibility: string;
   /** Live calls get a word about what editing the band does to who sees it. */
   status: string;
 };
@@ -289,8 +291,9 @@ export function CallComposer({
             </span>
           </fieldset>
 
-          {/* Who may answer, as opposed to who sees it. Every member reads
-              every call; these two numbers decide who can raise a hand, and
+          {/* Who may answer. These two numbers decide who can raise a hand
+              (and, if the brand picks "qualified creators only" below, who
+              sees the call at all), and
               they are pre-filled with Nspiire's own line so a brand that
               never touches this field still gets a vetted audience. Lower
               them to open the call up, raise them to narrow it.
@@ -328,6 +331,47 @@ export function CallComposer({
               this is who can put themselves in front of you. Left blank it
               falls back to Nspiire&apos;s own line, {HOUSE_LINE}.
             </span>
+          </fieldset>
+
+          {/* Who may SEE it. The brand's call, per campaign. Public is the
+              default because a call more people see is a call more people
+              answer; qualified-only keeps it off the public feed and away
+              from anyone under the numbers above. */}
+          <fieldset className="flex flex-col gap-2 sm:col-span-2">
+            <legend className={label}>Who can see it</legend>
+            <label className="mt-2 flex items-start gap-3 text-base">
+              <input
+                type="radio"
+                name="visibility"
+                value="PUBLIC"
+                defaultChecked={existing?.visibility !== "QUALIFIED"}
+                className="mt-1"
+              />
+              <span>
+                Anyone on Nspiire
+                <span className="block text-sm text-[var(--ink-soft)]">
+                  Listed on the public campaign calls, including for people who
+                  haven&apos;t joined yet. Only creators who meet the numbers
+                  above can raise a hand.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-3 text-base">
+              <input
+                type="radio"
+                name="visibility"
+                value="QUALIFIED"
+                defaultChecked={existing?.visibility === "QUALIFIED"}
+                className="mt-1"
+              />
+              <span>
+                Qualified creators only
+                <span className="block text-sm text-[var(--ink-soft)]">
+                  Only creators who meet the numbers above ever see it. It is
+                  not on the public feed.
+                </span>
+              </span>
+            </label>
           </fieldset>
 
           {/* The whole campaign, where the band above is one post. This is
