@@ -1,3 +1,4 @@
+import type { BrandWash } from "@/lib/calls/poster";
 import Link from "next/link";
 import { ConsoleNav } from "@/components/ConsoleNav";
 import { Poster } from "@/components/CallPoster";
@@ -51,7 +52,7 @@ export default async function CallsConsolePage() {
           email: true,
           membership: true,
           website: true,
-          brand: { select: { logoSvg: true } },
+          brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true } },
         },
       },
       brief: { select: { artistName: true, trackUrl: true } },
@@ -177,7 +178,7 @@ function Card({
       companyName: string;
       email: string;
       website: string | null;
-      brand: { logoSvg: string | null } | null;
+      brand: ({ logoSvg: string | null } & BrandWash) | null;
     };
     brief: { artistName: string; trackUrl: string } | null;
   };
@@ -196,6 +197,7 @@ function Card({
         seed={posterSeed(call)}
         company={call.brandAccount.companyName}
         logoSvg={call.brandAccount.brand?.logoSvg}
+        brand={call.brandAccount.brand}
         headline={call.title}
         format={call.format}
         pay={payParts(call)}

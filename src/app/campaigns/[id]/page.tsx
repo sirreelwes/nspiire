@@ -55,6 +55,7 @@ export default async function CampaignPage(props: PageProps<"/campaigns/[id]">) 
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
           logoSvg={call.brandAccount.brand?.logoSvg}
+          brand={call.brandAccount.brand}
           headline={call.title}
           format={call.format}
           pay={pay}

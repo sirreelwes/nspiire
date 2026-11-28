@@ -45,7 +45,7 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
   const call = await prisma.call.findUnique({
     where: { id },
     include: {
-      brandAccount: { select: { companyName: true, website: true, brand: { select: { logoSvg: true } } } },
+      brandAccount: { select: { companyName: true, website: true, brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true } } } },
       brief: { select: { artistName: true, trackUrl: true, mood: true } },
       _count: { select: { applications: { where: { status: "CHOSEN" } } } },
       // This creator's own hand, and only theirs.
@@ -130,6 +130,7 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
           logoSvg={call.brandAccount.brand?.logoSvg}
+          brand={call.brandAccount.brand}
           headline={call.title}
           format={call.format}
           pay={payParts(call)}

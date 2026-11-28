@@ -43,9 +43,36 @@ function hash(seed: string): number {
   return h >>> 0;
 }
 
+/**
+ * The three colours a brand may bring with them, as stored on Brand.
+ * Null throughout is the ordinary case — see lib/brands/palette.ts.
+ */
+export type BrandWash = {
+  themeFrom?: string | null;
+  themeTo?: string | null;
+  themeWash?: string | null;
+};
+
+/** A brand's stored colour as a wash, or null if they have not got one. */
+export function brandPoster(brand: BrandWash | null | undefined): Poster | null {
+  if (!brand?.themeFrom || !brand.themeTo) return null;
+  return {
+    from: brand.themeFrom,
+    to: brand.themeTo,
+    wash: brand.themeWash ?? brand.themeFrom,
+  };
+}
+
 /** The same call always gets the same wash, in the feed and on its own page. */
-export function posterFor(seed: string): Poster {
-  return POSTERS[hash(seed) % POSTERS.length];
+export function posterFor(seed: string, brand?: BrandWash | null): Poster {
+  // A brand that brought their own colour wears it on every call they post.
+  // That costs the per-call recognition the six generated washes gave -- two
+  // Peppermayo calls are now the same colour -- and buys brand recognition
+  // instead, which is the trade the surface wants: a creator scrolling knows
+  // whose call it is before they read the credit line. They stay told apart
+  // by posterAngle(), which is still per-call, so the light falls differently
+  // across each one.
+  return brandPoster(brand) ?? POSTERS[hash(seed) % POSTERS.length];
 }
 
 /**

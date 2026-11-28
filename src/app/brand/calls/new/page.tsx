@@ -68,6 +68,7 @@ export default async function NewCallPage(props: PageProps<"/brand/calls/new">) 
         brandAccountId={account.id}
         companyName={account.companyName}
         logoSvg={account.brand?.logoSvg}
+        brand={account.brand}
         music={music}
         briefs={briefs}
       />

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { payParts } from "@/lib/calls/match";
+import type { BrandWash } from "@/lib/calls/poster";
 import {
   callMeta,
   closesIn,
@@ -38,8 +39,9 @@ export type CallCardData = {
   closesAt: Date | null;
   brandAccount: {
     companyName: string;
-    /** The brand's own wordmark, when one is stored — see BrandMark. */
-    brand?: { logoSvg: string | null } | null;
+    /** The brand's own wordmark and colours, when stored — see BrandMark
+     *  and lib/brands/palette.ts. */
+    brand?: ({ logoSvg: string | null } & BrandWash) | null;
   };
   brief?: { artistName: string; trackUrl: string } | null;
 };
@@ -48,6 +50,7 @@ export type CallCardData = {
 export function Poster({
   seed,
   company,
+  brand,
   logoSvg,
   headline,
   format,
@@ -57,6 +60,12 @@ export function Poster({
 }: {
   seed: string;
   company: string;
+  /**
+   * The brand's own colours (Brand.themeFrom/To/Wash), when they have them.
+   * Without them the poster keeps the wash generated from its seed, which is
+   * what every call had before brands brought their own.
+   */
+  brand?: BrandWash | null;
   /**
    * The brand's own wordmark (Brand.logoSvg), set in place of the typed name
    * when there is one. Same trust story as BrandMark: this string was built by
@@ -81,7 +90,7 @@ export function Poster({
   tall?: boolean;
   children?: React.ReactNode;
 }) {
-  const { from, to } = posterFor(seed);
+  const { from, to } = posterFor(seed, brand);
   return (
     <div
       className={`grain relative flex flex-col justify-between overflow-hidden px-6 py-6 text-white sm:px-8 ${
@@ -239,6 +248,7 @@ export function CallCard({
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
           logoSvg={call.brandAccount.brand?.logoSvg}
+          brand={call.brandAccount.brand}
           headline={call.title}
           format={call.format}
           pay={pay}

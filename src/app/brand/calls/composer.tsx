@@ -1,5 +1,7 @@
 "use client";
 
+import type { BrandWash } from "@/lib/calls/poster";
+
 import { useState } from "react";
 import { Poster } from "@/components/CallPoster";
 import { ConsoleSubmit } from "@/components/Console";
@@ -87,6 +89,7 @@ export function CallComposer({
   brandAccountId,
   companyName,
   logoSvg,
+  brand,
   music,
   briefs,
   existing,
@@ -95,6 +98,8 @@ export function CallComposer({
   companyName: string;
   /** Their wordmark, so the preview shows the poster creators will see. */
   logoSvg?: string | null;
+  /** The brand's own colours, so the preview is the poster they will get. */
+  brand?: BrandWash | null;
   music: boolean;
   briefs: { id: string; artistName: string; mood: string | null }[];
   existing?: ExistingCall;
@@ -138,6 +143,7 @@ export function CallComposer({
           seed={posterSeed({ brandAccountId, title: headline })}
           company={companyName}
           logoSvg={logoSvg}
+          brand={brand}
           headline={headline || "Your campaign name goes here"}
           format={format}
           pay={pay}

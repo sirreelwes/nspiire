@@ -72,7 +72,7 @@ export default async function BrandCallPage(
     where: { id, brandAccountId: account.id },
     include: {
       brandAccount: {
-        select: { companyName: true, brand: { select: { logoSvg: true } } },
+        select: { companyName: true, brand: { select: { logoSvg: true, themeFrom: true, themeTo: true, themeWash: true } } },
       },
       brief: { select: { artistName: true, trackUrl: true } },
       applications: {
@@ -156,6 +156,7 @@ export default async function BrandCallPage(
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
           logoSvg={call.brandAccount.brand?.logoSvg}
+          brand={call.brandAccount.brand}
           headline={call.title}
           format={call.format}
           pay={payParts(call)}

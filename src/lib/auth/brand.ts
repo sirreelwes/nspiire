@@ -79,7 +79,17 @@ export async function requireBrandAccount() {
     // The company's own wordmark, for the console header. Two small columns
     // on a row we are already joined to, rather than a second query on every
     // signed-in page.
-    include: { brand: { select: { logoSvg: true, logoAspect: true } } },
+    include: {
+      brand: {
+        select: {
+          logoSvg: true,
+          logoAspect: true,
+          themeFrom: true,
+          themeTo: true,
+          themeWash: true,
+        },
+      },
+    },
   });
   if (!account) redirect("/brand/login");
   return account;

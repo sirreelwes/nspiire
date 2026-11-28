@@ -180,6 +180,21 @@ model Brand {
   logoAspect    Float?
   /// Brands rebrand. This says how old the mark on their portal is.
   logoFetchedAt DateTime?
+
+  /// The brand's own colour, as a call-poster wash — see lib/brands/palette.ts.
+  /// Three hexes rather than one because the poster needs a duotone and a
+  /// light tint, and because the hue is clamped into the product's own
+  /// lightness band on the way in: storing the raw colour would mean every
+  /// reader had to remember to re-clamp it, and the first one to forget ships
+  /// white type on powder pink. Null is the ordinary case and means the call
+  /// keeps the generated wash it has always had.
+  themeFrom     String?
+  themeTo       String?
+  themeWash     String?
+  /// What it was taken from, e.g. `--color-accent #6b0f0f`. Kept so a person
+  /// can judge whether the colour is really theirs without re-fetching.
+  themeSource   String?
+  themeFetchedAt DateTime?
 }
 
 model Contact {

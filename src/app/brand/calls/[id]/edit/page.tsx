@@ -86,6 +86,7 @@ export default async function EditCallPage(
         brandAccountId={account.id}
         companyName={account.companyName}
         logoSvg={account.brand?.logoSvg}
+        brand={account.brand}
         music={account.kind === "MUSIC"}
         briefs={briefs}
         existing={{
