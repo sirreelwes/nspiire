@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { arch } from "@/components/Button";
 import { payParts } from "@/lib/calls/match";
 import type { BrandWash } from "@/lib/calls/poster";
 import {
@@ -189,11 +190,17 @@ export function Poster({
 }
 
 /**
- * One card in the feed.
+ * One card in the feed — collapsed to its poster, expandable in place.
  *
- * The whole card is the link. A creator scrolling on a phone should not have
- * to find a 44px target inside it, and a card with three competing links is
- * how you get a tap that does the wrong thing.
+ * Collapsed, a card is the poster (brand, pay, title) plus one line saying the
+ * audience it needs, so a feed of ten calls scrolls as ten headers and both
+ * deciding numbers are still on screen. Tapping it opens the brief underneath,
+ * with one link through to the full call.
+ *
+ * A native <details>, not state: it works before hydration, needs no client
+ * component, and the browser handles keyboard and screen-reader semantics.
+ * The poster sits inside <summary>, so the whole header is the toggle and
+ * there is exactly one link per card, in the open body.
  */
 export function CallCard({
   call,
@@ -239,22 +246,50 @@ export function CallCard({
   const closes = closesIn(call.closesAt);
 
   return (
-    <li className="group">
-      <Link
-        href={href}
-        className="block overflow-hidden rounded-[1.75rem] border border-neutral-200 transition-colors hover:border-neutral-400 dark:border-neutral-800 dark:hover:border-neutral-600"
-      >
-        <Poster
-          seed={posterSeed(call)}
-          company={call.brandAccount.companyName}
-          logoSvg={call.brandAccount.brand?.logoSvg}
-          brand={call.brandAccount.brand}
-          headline={call.title}
-          format={call.format}
-          pay={pay}
-        />
+    <li>
+      <details className="group overflow-hidden rounded-[1.75rem] border border-neutral-200 transition-colors hover:border-neutral-400 dark:border-neutral-800 dark:hover:border-neutral-600">
+        <summary className="block cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          <Poster
+            seed={posterSeed(call)}
+            company={call.brandAccount.companyName}
+            logoSvg={call.brandAccount.brand?.logoSvg}
+            brand={call.brandAccount.brand}
+            headline={call.title}
+            format={call.format}
+            pay={pay}
+          />
+          {/* The header's own caption: what this viewer most needs to know
+              without opening it, and the affordance that it opens. */}
+          <div className="flex items-center justify-between gap-4 px-6 py-3.5 sm:px-8">
+            <p className="min-w-0 text-sm leading-snug text-neutral-500">
+              {standing ? (
+                <span className="font-medium uppercase tracking-[0.14em] text-[var(--logo-accent)]">
+                  {standing}
+                </span>
+              ) : requirement ? (
+                <>Needs {requirement}</>
+              ) : (
+                [spots, closes].filter(Boolean).join("  ·  ")
+              )}
+            </p>
+            <span className="flex shrink-0 items-center gap-1.5 text-sm text-neutral-500">
+              <span className="group-open:hidden">More</span>
+              <span className="hidden group-open:inline">Less</span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                className="h-4 w-4 transition-transform group-open:rotate-180"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+              >
+                <path d="M3.5 6l4.5 4.5L12.5 6" />
+              </svg>
+            </span>
+          </div>
+        </summary>
 
-        <div className="px-6 py-6 sm:px-8">
+        <div className="border-t border-neutral-200 px-6 pb-6 pt-5 sm:px-8 dark:border-neutral-800">
           {(forYou || standing) && (
             <p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-[var(--logo-accent)] sm:text-sm">
               {standing ?? "Looks like you"}
@@ -318,8 +353,12 @@ export function CallCard({
               {[meta, spots, closes].filter(Boolean).join("  ·  ")}
             </p>
           )}
+
+          <Link href={href} className={arch("primary", "md", "mt-6")}>
+            See the call
+          </Link>
         </div>
-      </Link>
+      </details>
     </li>
   );
 }

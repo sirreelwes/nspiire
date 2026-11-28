@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { LogoMark } from "@/components/Logo";
+import { Logo, LogoMark, LogoType } from "@/components/Logo";
 import { arch } from "@/components/Button";
 import { CallCard } from "@/components/CallPoster";
 import { TierList } from "@/components/Tiers";
@@ -54,9 +54,18 @@ export default async function CampaignsPage() {
         </Link>
       </header>
 
-      <div className="rule-accent" />
-      <h1 className="mt-6 font-display text-4xl font-medium leading-[1.05] tracking-tight sm:text-5xl">
-        Nspiired Campaigns
+      {/* The heading is the logo, extended: the real NSPIIRE lockup with a
+          D set after it in the same type, and CAMPAIGNS beneath in the
+          wordmark's face and tracking. Read out as one phrase. The padding
+          reserves room for the arch, which sits above the cap line. */}
+      <h1
+        aria-label="Nspiired Campaigns"
+        className="flex flex-col items-start gap-y-2 pt-3 uppercase"
+      >
+        <Logo size={38} suffix="D" label="Nspiired" className="-ml-[0.3em]" />
+        <LogoType size={20} className="-ml-[0.3em]">
+          Campaigns
+        </LogoType>
       </h1>
       <p className="mt-4 max-w-xl text-lg leading-snug text-neutral-500">
         Brands saying what they&apos;re looking for, what it pays, and how big
