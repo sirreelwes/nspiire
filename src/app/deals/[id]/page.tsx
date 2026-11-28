@@ -695,7 +695,7 @@ function DealMoney({
                 />
                 <p className={hint}>
                   The creator never posted, or the deal died. Nothing to{" "}
-                  {creatorName}, nothing to me.
+                  {creatorName}, nothing to Nspiire.
                 </p>
                 <button type="submit" className={ghostBtn}>
                   Return the full amount

@@ -18,7 +18,7 @@ export const maxDuration = 60;
 /**
  * The work, and what the brand said about it.
  *
- * Ordered by what costs the creator most to miss, the same rule irisGreeting()
+ * Ordered by what costs the creator most to miss, the same rule needsYou()
  * follows: a yes they have not posted yet is money sitting still, changes
  * asked for are a deadline moving, and a cut nobody has opened needs nothing
  * from them at all. A deal whose terms are not approved is deliberately NOT
@@ -136,7 +136,7 @@ export default async function CreatorWorkPage(props: PageProps<"/creator/work">)
         you what to change, and nothing goes public until you&apos;ve got a yes.
       </p>
 
-      {error === "link" && <Notice>That wasn&apos;t a link I can open. Paste the whole address, starting with https://.</Notice>}
+      {error === "link" && <Notice>That wasn&apos;t a link that could be opened. Paste the whole address, starting with https://.</Notice>}
       {error === "terms" && (
         <Notice>
           The money on that deal isn&apos;t agreed yet — or it changed after you
@@ -147,15 +147,15 @@ export default async function CreatorWorkPage(props: PageProps<"/creator/work">)
       {error === "unfunded" && (
         <Notice>
           The money for that one isn&apos;t in yet, so don&apos;t make anything
-          for it. I ask the brand to pay before you start — that way you&apos;re
-          never making something on a promise. I&apos;ll move it into your list
-          the moment it lands.
+          for it. The brand is asked to pay before you start — that way
+          you&apos;re never making something on a promise. It moves into your
+          list the moment the money lands.
         </Notice>
       )}
       {error === "posted" && (
         <Notice>
-          I couldn&apos;t place that link. Paste the address of the live post
-          itself, from the platform you agreed to.
+          That link couldn&apos;t be placed. Paste the address of the live
+          post itself, from the platform you agreed to.
         </Notice>
       )}
       {sent && <Notice>Sent. They&apos;ll see it next time they look.</Notice>}
@@ -243,7 +243,7 @@ export default async function CreatorWorkPage(props: PageProps<"/creator/work">)
                   r.funding?.creatorFeeBps ?? 0,
                   r.terms.currency,
                 )}{" "}
-                It comes to you once the post is up and I&apos;ve checked it.
+                It comes to you once the post is up and checked.
               </p>
               <CutForm dealId={r.deal.id} next={1} owed={r.terms.deliverables} />
             </div>
@@ -258,8 +258,8 @@ export default async function CreatorWorkPage(props: PageProps<"/creator/work">)
               <Line brand={r.deal.brand.name} money={formatMoney(r.terms.amountCents, r.terms.currency)} format={r.terms.format} />
               <p className="mt-2 text-base leading-snug text-neutral-500">
                 {r.funding
-                  ? `${r.deal.brand.name} has been asked to put the money up before you start. Don't make anything yet — I'll move this into your list the moment it lands.`
-                  : `You've approved the terms. I'm getting the money committed before you make anything, so this isn't yours to start yet.`}
+                  ? `${r.deal.brand.name} has been asked to put the money up before you start. Don't make anything yet — this moves into your list the moment it lands.`
+                  : `You've approved the terms. The money is being committed before you make anything, so this isn't yours to start yet.`}
               </p>
             </div>
           ))}

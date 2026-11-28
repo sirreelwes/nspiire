@@ -423,7 +423,7 @@ test("fundingLine: an off-platform payment never claims Stripe is holding it", (
 });
 
 test("payoutLine: names the commission rather than quietly netting it off", () => {
-  assert.equal(payoutLine(100_000, 500), "$950 to you, after my 5% ($50).");
+  assert.equal(payoutLine(100_000, 500), "$950 to you, after Nspiire’s 5% ($50).");
   assert.equal(payoutLine(100_000, 0), "$1,000 to you.");
 });
 
@@ -432,17 +432,17 @@ test("brandChargeLine: the fee is named before the brand pays it", () => {
   // line on a bill. This is the sentence that prevents it.
   assert.equal(
     brandChargeLine(50_000, 500),
-    "$500 to the creator, plus my 5% ($25). You pay $525.",
+    "$500 to the creator, plus Nspiire’s 5% ($25). You pay $525.",
   );
   assert.equal(brandChargeLine(50_000, 0), "$500 to fund.");
 });
 
 test("the two sides are told different true things about the same deal", () => {
   // Neither side is quoted a number that includes the other's fee.
-  assert.equal(payoutLine(50_000, 500), "$475 to you, after my 5% ($25).");
+  assert.equal(payoutLine(50_000, 500), "$475 to you, after Nspiire’s 5% ($25).");
   assert.equal(
     brandChargeLine(50_000, 500),
-    "$500 to the creator, plus my 5% ($25). You pay $525.",
+    "$500 to the creator, plus Nspiire’s 5% ($25). You pay $525.",
   );
 });
 

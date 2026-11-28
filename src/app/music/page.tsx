@@ -15,7 +15,7 @@ const MESSAGES: Record<string, string> = {
   email: "Enter a valid work email.",
   short: "Use at least 12 characters.",
   exists: "You're already on the list with that email — sign in instead.",
-  track: "I need the artist's name and a link to the song.",
+  track: "The artist's name and a link to the song are both needed.",
   // Same wording as /brand/apply, and the same reason: one message for every
   // bot check, never the name of the one that fired.
   blocked:
@@ -50,7 +50,7 @@ export default async function MusicPage(props: PageProps<"/music">) {
         Get your artist&apos;s song into creators&apos; videos
       </h1>
       <p className="mt-3 text-base leading-snug text-neutral-500">
-        Send me the song and the feeling. I&apos;ll find creators whose
+        Send us the song and the feeling. Nspiire finds creators whose
         everyday videos fit it, they say yes or no themselves, and you get one
         price for the whole wave and one invoice. Creators set their own
         rates, and you see the total before anything is booked. Add more
@@ -103,7 +103,7 @@ export default async function MusicPage(props: PageProps<"/music">) {
         </label>
 
         <SubmitButton pending="Adding you…" className="mt-2 w-full">
-          Send me the song
+          Send us the song
         </SubmitButton>
       </form>
 

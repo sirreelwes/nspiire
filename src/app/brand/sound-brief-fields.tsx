@@ -35,8 +35,8 @@ export function SoundBriefFields({ compact = false }: { compact?: boolean }) {
         />
         {!compact && (
           <span className="text-sm text-[var(--ink-soft)]">
-            This is what I match creators against. The less you script, the
-            better the videos land.
+            This is what creators get matched against. The less you script,
+            the better the videos land.
           </span>
         )}
       </label>

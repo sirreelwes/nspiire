@@ -8,7 +8,7 @@ import { formatDays, formatMoney } from "./terms";
  * names the 3% pivot, the 25% cap and where the metrics came from, because
  * the person reading the deal page needs to be able to audit the figure. A
  * creator does not. They need to know what they would be asking for, why it
- * is that and not the number on their rate card, and what Iris will not go
+ * is that and not the number on their rate card, and what will never be gone
  * below. Two or three sentences, no mechanism.
  *
  * Pure, so the copy can be checked without a browser.
@@ -22,7 +22,7 @@ export function adviceForCreator(
 
   if (a.amountCents == null) {
     out.push(
-      `I don't have a rate for ${format} yet, so I can't quote it. Add one to your rate card and I'll price it.`,
+      `There's no rate for ${format} yet, so it can't be quoted. Add one to your rate card and it gets priced.`,
     );
     return out;
   }
@@ -31,26 +31,26 @@ export function adviceForCreator(
 
   if (a.basis === "market" && a.lowCents != null && a.highCents != null) {
     out.push(
-      `You haven't set a rate for ${format}, so this is the going rate: creators your size get ${formatMoney(a.lowCents)} to ${formatMoney(a.highCents)} a video, and I'd open at ${amount}. Set your own rate and I'll use that instead.`,
+      `You haven't set a rate for ${format}, so this is the going rate: creators your size get ${formatMoney(a.lowCents)} to ${formatMoney(a.highCents)} a video, and the opening ask is ${amount}. Set your own rate and that gets used instead.`,
     );
   } else if (a.basis === "benchmarks" && a.lowCents != null && a.highCents != null) {
     out.push(
-      `Creators like you have closed ${format} deals between ${formatMoney(a.lowCents)} and ${formatMoney(a.highCents)}, so I'd open at ${amount}.`,
+      `Creators like you have closed ${format} deals between ${formatMoney(a.lowCents)} and ${formatMoney(a.highCents)}, so the opening ask is ${amount}.`,
     );
   } else if (a.rateCardCents != null && a.amountCents > a.rateCardCents) {
     out.push(
-      `Your rate card says ${formatMoney(a.rateCardCents)} for ${format}. Your audience engages well for its size, so I'd open at ${amount}.`,
+      `Your rate card says ${formatMoney(a.rateCardCents)} for ${format}. Your audience engages well for its size, so the opening ask is ${amount}.`,
     );
   } else if (a.rateCardCents != null && a.amountCents < a.rateCardCents) {
     out.push(
-      `Your rate card says ${formatMoney(a.rateCardCents)} for ${format}. Engagement is running a little under average, so I'd open at ${amount} and expect to land near it.`,
+      `Your rate card says ${formatMoney(a.rateCardCents)} for ${format}. Engagement is running a little under average, so the opening ask is ${amount}, and it should land near it.`,
     );
   } else {
-    out.push(`I'd open at ${amount}, straight from your rate card.`);
+    out.push(`The opening ask is ${amount}, straight from your rate card.`);
   }
 
   if (a.floorCents != null) {
-    out.push(`I won't go below ${formatMoney(a.floorCents)} without asking you.`);
+    out.push(`Nothing is agreed below ${formatMoney(a.floorCents)} without asking you.`);
   }
 
   const usage =

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/Logo";
-import { IrisGreeting } from "@/components/Iris";
+import { PageLead } from "@/components/PageLead";
 import { arch } from "@/components/Button";
 import { requireCreatorForPaywall } from "@/lib/auth/creator";
 import {
@@ -250,7 +250,7 @@ export default async function CreatorMembershipPage() {
       </Link>
 
       <div className="mt-10">
-        <IrisGreeting>
+        <PageLead>
           {standing === "FREE_BY_REACH" ? (
             <p>
               Hi {firstName}.{" "}
@@ -273,7 +273,7 @@ export default async function CreatorMembershipPage() {
               </span>
             </p>
           )}
-        </IrisGreeting>
+        </PageLead>
       </div>
 
       <div className="mt-12">
@@ -337,8 +337,8 @@ export default async function CreatorMembershipPage() {
           </p>
           <p className="mt-4 text-lg leading-snug text-neutral-500">
             It stays that way while your numbers do. If an account ever drops
-            under the line I&apos;ll tell you here before anything changes —
-            you will not find out from a charge.
+            under the line you&apos;ll be told here before anything changes
+            — you will not find out from a charge.
           </p>
         </>
       ) : (
@@ -405,13 +405,13 @@ export default async function CreatorMembershipPage() {
               title={
                 wouldBeFree
                   ? "Your numbers may already cover this."
-                  : "Let me read your numbers."
+                  : "Your numbers aren’t checked yet."
               }
             >
               <p className="mt-3 text-base leading-relaxed text-neutral-600 dark:text-neutral-300">
                 {wouldBeFree
-                  ? `What you told us at signup is over ${HOUSE_LINE} — and a figure typed into a form is not one I can hold a brand to, so the line does not count it yet. Connect TikTok and I read your follower count and your last posts from the platform itself. If it clears, membership is free from that moment and stays free.`
-                  : `The line is read off the platform rather than off the signup form. Connect TikTok and I take your follower count and your recent posts from TikTok itself, so what you have counts for what it is — and if it clears ${HOUSE_LINE}, this goes free.`}
+                  ? `What you told us at signup is over ${HOUSE_LINE} — and a figure typed into a form is not one we can hold a brand to, so the line does not count it yet. Connect TikTok and your follower count and your last posts are read from the platform itself. If it clears, membership is free from that moment and stays free.`
+                  : `The line is read off the platform rather than off the signup form. Connect TikTok and your follower count and your recent posts come from TikTok itself, so what you have counts for what it is — and if it clears ${HOUSE_LINE}, this goes free.`}
               </p>
               <p className="mt-3 text-base leading-relaxed text-neutral-500">
                 It is the same figure every call reads, which is what stops
@@ -445,7 +445,7 @@ export default async function CreatorMembershipPage() {
             </p>
             <p className="mt-3 text-base leading-relaxed text-neutral-500">
               So if your numbers are a long way under, the honest answer is to
-              grow first and come back. I would rather say that than take{" "}
+              grow first and come back. Better to say that than take{" "}
               {membershipPrice()} off you every month for a feed you can only
               read.
             </p>

@@ -261,8 +261,8 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
             Waiting on you
           </h2>
           <p className="mt-2 text-base leading-snug text-neutral-500">
-            Both sides said yes, and both were told Iris would come back with
-            terms. Making the deal opens it at{" "}
+            Both sides said yes, and both were told that terms would come
+            back to them. Making the deal opens it at{" "}
             <strong className="font-medium">Pitched</strong> with the
             advisor&apos;s number on it — the creator still has to approve those
             terms before a contract can go anywhere.

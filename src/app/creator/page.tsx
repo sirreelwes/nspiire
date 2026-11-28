@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/Logo";
-import { IrisGreeting, irisGreeting } from "@/components/Iris";
+import { PageLead } from "@/components/PageLead";
+import { needsYou } from "@/lib/creators/needsYou";
 import { SubmitButton } from "@/components/SubmitButton";
 import { prisma } from "@/lib/prisma";
 import { requireCreator } from "@/lib/auth/creator";
@@ -38,6 +39,7 @@ import {
   BILLING_OPEN,
   HOUSE_LINE,
   bestAccount,
+  freeByUncheckedReach,
   membershipPrice,
   platformLabel,
 } from "@/lib/creators/standing";
@@ -53,7 +55,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * How many brands Iris puts in front of a creator at once.
+ * How many brands are put in front of a creator at once.
  *
  * Scout already returns four a run, but that only caps what gets ADDED: three
  * runs and the page showed twelve, every one with two buttons. Three is a
@@ -62,12 +64,12 @@ export const maxDuration = 300;
  */
 const SHORTLIST_BATCH = 3;
 
-/** What went wrong, said the way Iris would say it. */
+/** What went wrong, said plainly and without blaming the creator. */
 const ERRORS: Record<string, string> = {
-  draft: "I couldn't write that email just now. Give it a minute and try again.",
+  draft: "That email couldn't be written just now. Give it a minute and try again.",
   nodraft: "That one needs an email written before you can approve it.",
   empty: "The subject and the message both need something in them.",
-  rate: "I need a number I can read for at least one format — nothing saved.",
+  rate: "At least one format needs a number that can be read — nothing saved.",
 };
 
 /**
@@ -86,7 +88,14 @@ const ERRORS: Record<string, string> = {
  */
 export default async function CreatorHomePage(props: PageProps<"/creator">) {
   const creator = await requireCreator();
-  const { error, show, skipped, rates: saved, payout } = await props.searchParams;
+  const {
+    error,
+    show,
+    skipped,
+    rates: saved,
+    payout,
+    tiktok,
+  } = await props.searchParams;
 
   const now = new Date();
 
@@ -152,7 +161,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
   const needsSetup = !creator.niche || !primary;
 
   // Three piles. Drafted emails are the ones actually waiting on a decision,
-  // so they come first; the shortlist is what Iris is proposing; approved ones
+  // so they come first; the shortlist is what is being proposed; approved ones
   // are out of the creator's hands and only kept for the record.
   const toRead = opportunities.filter((o) => o.status === "SOURCED" && !!o.draftBody);
   const shortlist = opportunities.filter((o) => o.status === "SOURCED" && !o.draftBody);
@@ -172,7 +181,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
   const remaining = shortlist.length - shown.length;
   const pick = shortlist[0] ?? null;
 
-  // What Iris would ask for. The advisor prices the CREATOR — rate card,
+  // What to ask for. The advisor prices the CREATOR — rate card,
   // floor, engagement — so the number depends only on the format, and one
   // call per distinct format covers every card. Computed here so the creator
   // sees the number BEFORE approving outreach; approveOpportunity writes the
@@ -227,6 +236,13 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
   // than inlined because the JSX below reads it twice.
   const membershipBest = bestAccount(creator.audience);
 
+  // Nothing on file that came from a platform. The membership line and every
+  // call's follower bar read a synced figure and nothing else, so connecting
+  // is the one control on this page that can move either — and for a creator
+  // whose own numbers are already over the line it is the only one.
+  const nothingSynced = creator.audience.every((a) => !a.synced);
+  const wouldBeFree = freeByUncheckedReach(creator.audience);
+
   // Two of them on this page, closest-to-them first. The rest are one tap
   // away: a feed belongs on the feed, not stacked under a dashboard.
   const callsShown = [...reachable]
@@ -237,7 +253,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
     )
     .slice(0, 2);
 
-  const greeting = irisGreeting({
+  const greeting = needsYou({
     firstName: creator.name.split(" ")[0],
     toReview: shortlist.length,
     toRead: toRead.length,
@@ -252,20 +268,33 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
     pick: pick ? brandName(pick.brand.name) : null,
   });
 
+  // Back from the TikTok round trip, which is a redirect and not a form, so
+  // it says its piece here. One of three words and never TikTok's own error
+  // string — see back() in api/tiktok/callback/route.ts.
+  const tiktokAside =
+    tiktok === "connected"
+      ? "Connected. Your followers and your last posts now come straight from TikTok — that is the number every call counts."
+      : tiktok === "failed"
+        ? "TikTok didn't finish that. Nothing on your account changed, and you can start it again whenever you like."
+        : tiktok === "off"
+          ? "TikTok connections aren't switched on at this end yet. Your numbers stand as they are until they can be checked, and that is on Nspiire rather than you."
+          : null;
+
   const aside =
-    typeof error === "string" && ERRORS[error]
+    tiktokAside ??
+    (typeof error === "string" && ERRORS[error]
       ? ERRORS[error]
       : typeof skipped === "string" && skipped
-        ? `Okay, I've skipped ${skipped}.`
+        ? `Okay — ${skipped} skipped.`
         : saved
-          ? "Saved. That's the line I'll hold, and the calls I show you follow it."
+          ? "Saved. That's the line Nspiire holds, and the calls here follow it."
           : payout === "ready"
-            ? "Stripe says you're all set. I can pay you the moment a post is verified."
+            ? "Stripe says you're all set. You get paid the moment a post is verified."
             : payout === "waiting"
               ? "Stripe still wants something from you — open it again and finish the last step."
               : payout === "back"
-                ? "Thanks. Let me check with Stripe whether that went through."
-                : null;
+                ? "Thanks. Checking with Stripe whether that went through."
+                : null);
 
 
   // What content review is waiting on this creator. Read off the latest cut
@@ -313,11 +342,11 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
         />
       ) : (
         <>
-          {/* The handshake. Iris opens, by name, with the one thing she is
-              for. The creator's own numbers deliberately do NOT live here —
-              this page is "which of these look interesting", and a wall of
-              stats above it makes it a report instead of a conversation. */}
-          <IrisGreeting>
+          {/* The one thing this page is for, said first. The creator's own
+              numbers deliberately do NOT live here — this page is "which of
+              these look interesting", and a wall of stats above it makes it a
+              report instead of a conversation. */}
+          <PageLead>
             <p>
               {greeting.lead}{" "}
               <span className="text-neutral-500">{greeting.follow}</span>
@@ -325,7 +354,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
             {aside && (
               <p className="mt-3 text-base text-neutral-500">{aside}</p>
             )}
-          </IrisGreeting>
+          </PageLead>
 
           {deals.length > 0 && (
             <Section title="Your deals">
@@ -341,7 +370,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
           {chosen.length > 0 && (
             <Section
               title={chosen.length === 1 ? "You're in" : "You're in on these"}
-              intro="You raised your hand, they picked you. I'll bring you the terms — you still approve the money."
+              intro="You raised your hand, they picked you. The terms come to you — you still approve the money."
             >
               <ul className="flex flex-col gap-8">
                 {chosen.map((a) => (
@@ -357,7 +386,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
             </Section>
           )}
 
-          {/* Brands who came looking. Distinct from the shortlist Iris built:
+          {/* Brands who came looking. Distinct from the built shortlist:
               somebody asked for THEM, which is a different and better signal. */}
           {inbound.length > 0 && (
             <Section
@@ -410,7 +439,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
 
           {/* Brands who said what they wanted before anyone asked them. The
               creator chooses here, which is why it sits above the shortlist
-              Iris assembled. */}
+              Nspiire assembled. */}
           {callsShown.length > 0 && (
             <Section
               title={reachable.length === 1 ? "A call is open" : "Calls open now"}
@@ -444,7 +473,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
           {toRead.length > 0 && (
             <Section
               title={toRead.length === 1 ? "Read this before it goes" : "Read these before they go"}
-              intro="Change anything you don't like. I send exactly what you approve, nothing else."
+              intro="Change anything you don't like. What goes out is exactly what you approve, nothing else."
             >
               <ul className="flex flex-col gap-4">
                 {toRead.map((o) => (
@@ -496,12 +525,12 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
           )}
 
           <Section
-            title="Brands I found for you"
+            title="Brands found for you"
             intro={
               shortlist.length === 0
-                ? "Nothing new right now. I'll keep looking."
+                ? "Nothing new right now. Nspiire keeps looking."
                 : oneAmount != null
-                  ? `For ${withArticle((oneFormat || "this format").toLowerCase())} I'd ask ${formatMoney(oneAmount)}. Nothing is written or sent until you say so.`
+                  ? `For ${withArticle((oneFormat || "this format").toLowerCase())} the ask is ${formatMoney(oneAmount)}. Nothing is written or sent until you say so.`
                   : "Nothing is written or sent until you say so."
             }
           >
@@ -514,7 +543,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                     <li key={o.id} className="px-5 py-5">
                       {index === 0 && (
                         <p className="mb-1 text-sm font-medium uppercase tracking-[0.16em] text-[var(--logo-accent)]">
-                          My pick
+                          Top pick
                         </p>
                       )}
                       <p className="text-lg font-medium">{brandName(o.brand.name)}</p>
@@ -527,7 +556,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
 
                       {priceHere && (
                         <p className="mt-3 text-base">
-                          I&apos;d ask{" "}
+                          Ask{" "}
                           <span className="font-semibold tabular-nums">{formatMoney(a!.amountCents)}</span>
                           {o.suggestedFormat ? ` for ${o.suggestedFormat.toLowerCase()}` : ""}.
                         </p>
@@ -538,12 +567,12 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                         </p>
                       )}
 
-                      {/* Everything behind the one line — why them, how Iris
-                          knows, and how she got to the number — sits behind
-                          one press. */}
+                      {/* Everything behind the one line — why them, where it
+                          comes from, and how the number was reached — sits
+                          behind one press. */}
                       <details className="mt-3">
                         <summary className="cursor-pointer text-base text-neutral-500 underline underline-offset-4">
-                          Why them, and what I&apos;d ask for
+                          Why them, and what to ask for
                         </summary>
                         {o.rationale && (
                           <p className="mt-3 text-base leading-snug text-neutral-600 dark:text-neutral-300">
@@ -552,7 +581,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                         )}
                         {o.evidence && (
                           <p className="mt-2 text-sm leading-snug text-neutral-500">
-                            <span className="font-medium">How I know: </span>
+                            <span className="font-medium">Where this comes from: </span>
                             {o.evidence}
                           </p>
                         )}
@@ -603,7 +632,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
 
           {/* Out of the creator's hands. Kept for the record, kept small. */}
           {approved.length > 0 && (
-            <Section title="With me now" intro="You said yes to these. I'll take it from here.">
+            <Section title="With Nspiire now" intro="You said yes to these. Nspiire takes it from here.">
               <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                 {approved.map((o) => (
                   <li key={o.id} className="px-5 py-4">
@@ -634,14 +663,14 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
               {rates.length === 0 ? (
                 <p className="text-base leading-snug text-neutral-500">
                   You haven&apos;t set a rate yet, so every open call reaches
-                  you. Tell me what you charge and I&apos;ll stop showing you
-                  the ones that pay under it.
+                  you. Set what you charge and the ones paying under it stop
+                  showing up.
                 </p>
               ) : (
                 <>
                   <p className="text-base leading-snug text-neutral-600 dark:text-neutral-300">
-                    I don&apos;t show you calls paying under your floor, and I
-                    never accept terms under it.{" "}
+                    Nspiire doesn&apos;t show you calls paying under your
+                    floor, and never accepts terms under it.{" "}
                     {lowFloor != null && (
                       <>Right now that line is {floorLine(lowFloor)}.</>
                     )}
@@ -684,7 +713,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                       ))}
                       <p className="text-sm leading-snug text-neutral-500">
                         A floor above what you ask would fail its own check, so
-                        I keep the one you had if that happens. Raising your
+                        the one you had is kept if that happens. Raising your
                         floor shows you fewer calls; lowering it shows you more.
                       </p>
                       <SubmitButton pending="Saving…">Save</SubmitButton>
@@ -735,6 +764,21 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                   </>
                 )}
               </p>
+              {nothingSynced && (
+                <>
+                  <p className="mt-3 text-base leading-snug text-neutral-500">
+                    {wouldBeFree
+                      ? `Your own figures are over ${HOUSE_LINE}, and a number typed into a form is not one a brand can be held to. Connect TikTok and your follower count is read from the platform itself — if it clears, this is free from that moment.`
+                      : "The figures that decide this are the ones read off the platform rather than the ones typed into a form. Connect TikTok and your follower count and your last posts come from TikTok itself."}
+                  </p>
+                  <a
+                    href="/api/tiktok/connect"
+                    className={arch("primary", "md", "mt-4")}
+                  >
+                    Connect TikTok
+                  </a>
+                </>
+              )}
               <Link
                 href="/creator/membership"
                 className="mt-3 inline-block text-sm text-neutral-500 underline underline-offset-4"
@@ -754,7 +798,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                 {creator.payoutsEnabled
                   ? "You're set up. Brands pay before you make anything, the money waits at Stripe, and it lands in your account once your post is verified."
                   : creator.stripeAccountId
-                    ? "You started this and Stripe is still waiting on something — usually an ID photo or your bank details. Until it's finished I can hold money for you but not send it."
+                    ? "You started this and Stripe is still waiting on something — usually an ID photo or your bank details. Until it's finished, money can be held for you but not paid out."
                     : "Brands pay up front, before you make anything. Stripe holds it and pays you when your post goes live. Set this up once and it's done."}
               </p>
               <details className="mt-2">
@@ -762,13 +806,13 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                   Who holds the money
                 </summary>
                 <p className="mt-2 text-sm leading-snug text-neutral-500">
-                  Stripe does — never me, and never the brand. They pay it in
+                  Stripe does — never Nspiire, and never the brand. They pay it in
                   when they commit, so you&apos;re not making anything on a
                   promise, and it moves to you when the post is up and
                   checked. If they turn the work down after their two rounds of
                   changes, you keep {describeFee(KILL_FEE_BPS)} of the deal and
-                  I take nothing from it. Your bank details go to Stripe and I
-                  never see them.
+                  Nspiire takes nothing from it. Your bank details go to
+                  Stripe, which never passes them back here.
                 </p>
               </details>
               {stripeConfigured() ? (
@@ -820,8 +864,8 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                 <p className="mt-2 text-sm leading-snug text-neutral-500">
                   Your name, handle, niche, follower count, average views and
                   engagement. Never your rates, your floor, your email, or any
-                  deal you&apos;ve done. Your price is something I quote, not
-                  something they look up.
+                  deal you&apos;ve done. Your price is something quoted to a
+                  brand, not something they look up.
                 </p>
               </details>
               <form action={setRosterListing} className="mt-4">
@@ -927,8 +971,8 @@ function DealCard({ deal: d }: { deal: DealRow }) {
             </p>
           ) : asShown ? (
             <p className="mb-3 text-base text-neutral-500">
-              Same as I showed you before you approved the outreach. Say yes
-              once more and I&apos;ll take it to them.
+              Same as what you saw before you approved the outreach. Say yes
+              once more and it goes to them.
             </p>
           ) : null}
           {d.creatorTermsNote && (

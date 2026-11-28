@@ -1,4 +1,4 @@
-import { IrisGreeting } from "@/components/Iris";
+import { PageLead } from "@/components/PageLead";
 import { SubmitButton } from "@/components/SubmitButton";
 import { SUGGESTED_FORMATS } from "@/lib/creators/onboarding";
 import { completeCreatorProfile } from "./actions";
@@ -7,8 +7,8 @@ const field =
   "rounded-xl border border-neutral-300 px-4 py-3.5 text-base dark:border-neutral-700 dark:bg-neutral-900";
 
 const MESSAGES: Record<string, string> = {
-  missing: "I need what you make, your handle and your follower count to start.",
-  rate: "I need a format and what you charge for it.",
+  missing: "What you make, your handle and your follower count are needed to start.",
+  rate: "A format and what you charge for it are both needed.",
 };
 
 /**
@@ -34,14 +34,14 @@ export function CreatorSetupForm({
   const firstName = name.split(" ")[0];
   return (
     <>
-      <IrisGreeting>
+      <PageLead>
         <p>
-          Hi {firstName}, I&apos;m Iris.{" "}
+          Hi {firstName}.{" "}
           <span className="text-neutral-500">
-            Four things and I can start looking for brands.
+            Four things, and the search for brands can start.
           </span>
         </p>
-      </IrisGreeting>
+      </PageLead>
 
       {error && MESSAGES[error] && (
         <p className="mt-6 rounded-lg border border-red-300 bg-red-50 px-5 py-4 text-base text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
@@ -60,7 +60,7 @@ export function CreatorSetupForm({
             className={field}
           />
           <span className="text-sm text-neutral-500">
-            Plain words. This is what I match brands against.
+            Plain words. This is what brands get matched against.
           </span>
         </label>
 
@@ -107,19 +107,20 @@ export function CreatorSetupForm({
             </select>
           </div>
           <span className="text-sm text-neutral-500">
-            In dollars. This is what I open with. You can add other formats
-            later.
+            In dollars. This is the opening number on your behalf. You can
+            add other formats later.
           </span>
         </div>
 
         {/* The negotiation rules. Closed by default, defaults stated, so a
-            creator who never opens this still knows what Iris will do. */}
+            creator who never opens this still knows what will be done on
+            their behalf. */}
         <details className="rounded-xl border border-neutral-200 px-5 py-4 dark:border-neutral-800">
           <summary className="cursor-pointer text-base text-neutral-600 dark:text-neutral-300">
-            Rules for me to negotiate by{" "}
+            Rules to negotiate by{" "}
             <span className="text-neutral-500">
-              — optional. Until you set them: I won&apos;t go below half your
-              rate, 30 days of usage, no exclusivity, nothing off limits.
+              — optional. Until you set them: nothing below half your rate,
+              30 days of usage, no exclusivity, nothing off limits.
             </span>
           </summary>
 
@@ -128,7 +129,7 @@ export function CreatorSetupForm({
               <span className="text-base font-medium">Lowest you&apos;d take</span>
               <input name="floor" inputMode="decimal" placeholder="Half your rate" className={field} />
               <span className="text-sm text-neutral-500">
-                I never agree below this without asking you.
+                Nothing is agreed below this without asking you.
               </span>
             </label>
 
@@ -153,8 +154,8 @@ export function CreatorSetupForm({
               <span className="text-base font-medium">Won&apos;t work with</span>
               <input name="doNotWorkWith" placeholder="gambling, vaping" className={field} />
               <span className="text-sm text-neutral-500">
-                Comma separated. I will never suggest these. It&apos;s a rule,
-                not a preference.
+                Comma separated. These are never suggested to you. It&apos;s
+                a rule, not a preference.
               </span>
             </label>
           </div>

@@ -447,7 +447,7 @@ export function payoutLine(
 ): string {
   const { creatorFeeCents, netCents } = dealSplit(dealCents, creatorFeeBps, 0);
   if (creatorFeeCents === 0) return `${MONEY(netCents, currency)} to you.`;
-  return `${MONEY(netCents, currency)} to you, after my ${describeFee(
+  return `${MONEY(netCents, currency)} to you, after Nspiire’s ${describeFee(
     creatorFeeBps,
   )} (${MONEY(creatorFeeCents, currency)}).`;
 }
@@ -471,7 +471,7 @@ export function brandChargeLine(
     brandFeeBps,
   );
   if (brandFeeCents === 0) return `${MONEY(deal, currency)} to fund.`;
-  return `${MONEY(deal, currency)} to the creator, plus my ${describeFee(
+  return `${MONEY(deal, currency)} to the creator, plus Nspiire’s ${describeFee(
     brandFeeBps,
   )} (${MONEY(brandFeeCents, currency)}). You pay ${MONEY(chargedCents, currency)}.`;
 }

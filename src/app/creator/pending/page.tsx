@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/Logo";
-import { IrisGreeting } from "@/components/Iris";
+import { PageLead } from "@/components/PageLead";
 import { arch } from "@/components/Button";
 import { requireCreatorAnyMembership } from "@/lib/auth/creator";
 import { creatorSignOut } from "../actions";
@@ -49,7 +49,7 @@ export default async function CreatorPendingPage() {
       </Link>
 
       <div className="mt-10">
-        <IrisGreeting>
+        <PageLead>
           {declined ? (
             <p>
               Hi {firstName}.{" "}
@@ -59,13 +59,13 @@ export default async function CreatorPendingPage() {
             </p>
           ) : (
             <p>
-              Hi {firstName}, I&apos;m Iris.{" "}
+              Hi {firstName}.{" "}
               <span className="text-neutral-500">
                 Your application is with us.
               </span>
             </p>
           )}
-        </IrisGreeting>
+        </PageLead>
       </div>
 
       {declined ? (
@@ -97,8 +97,8 @@ export default async function CreatorPendingPage() {
             than a minute. We&apos;ll email {creator.email} either way.
           </p>
           <p className="mt-4 text-base leading-relaxed text-neutral-500">
-            Nothing to do in the meantime. When you&apos;re in, the first thing
-            I&apos;ll ask is what you charge — worth having a number in mind.
+            Nothing to do in the meantime. When you&apos;re in, the first
+            question is what you charge — worth having a number in mind.
           </p>
         </>
       )}
