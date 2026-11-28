@@ -43,12 +43,19 @@ export function TierList({ current }: { current?: Tier | null }) {
                 : "border-neutral-200 dark:border-neutral-800"
             }`}
           >
-            <p className="flex items-baseline justify-between gap-2">
-              <span className="font-display text-xl font-medium">
-                {TIER_LABELS[t.tier]}
-              </span>
-              <span className="text-sm text-neutral-500">{t.price}</span>
+            {/* Name over price, not name beside price. Side by side, "$9.99 a
+                month" does not fit a third of the row at this type size and
+                broke across two lines against the name — which set the three
+                cards at three different rhythms and read as a mistake. The
+                price is skipped where it only repeats the name: Free costing
+                "Free" says nothing twice, while Pro costing "Free" is the
+                whole point of Pro. */}
+            <p className="font-display text-xl font-medium">
+              {TIER_LABELS[t.tier]}
             </p>
+            {t.price !== TIER_LABELS[t.tier] && (
+              <p className="mt-0.5 text-sm text-neutral-500">{t.price}</p>
+            )}
             {mine && (
               <p className="mt-1 text-xs font-medium uppercase tracking-[0.16em] text-[var(--logo-accent)]">
                 You&apos;re on this
