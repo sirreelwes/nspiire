@@ -4,6 +4,9 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { agreedIn } from "@/lib/legal/agreed";
+import { recordAcceptance, hasAccepted } from "@/lib/legal/record";
+import type { PublishedDocument } from "@/lib/legal/documents";
 import { parseTerms, termsFingerprint, toCents } from "@/lib/deals/terms";
 import { parseGuardrails } from "@/lib/deals/guardrails";
 import { accountLink, createConnectedAccount, readAccount } from "@/lib/money/stripe";
@@ -177,11 +180,29 @@ export async function creatorSignIn(form: FormData): Promise<void> {
   redirect("/creator");
 }
 
+/**
+ * What a creator agrees to when they accept an invite.
+ *
+ * Both, together, in one tick that names both and links both — they are "the
+ * rules" and nobody reads them as separable. Anything the law wants consented
+ * to on its own does NOT belong in this list: the membership auto-renewal and
+ * the payment-agency appointment each get their own box at their own moment.
+ */
+const SIGNUP_DOCUMENTS: PublishedDocument[] = ["CREATOR_TERMS", "PRIVACY_POLICY"];
+
 export async function setCreatorPassword(form: FormData): Promise<void> {
   const token = text(form, "token");
   const password = form.get("password");
   const confirm = form.get("confirm");
   const back = `/creator/set-password?token=${encodeURIComponent(token)}`;
+
+  // Checked before the password, because an invite accepted without a record
+  // of what was agreed is an account the terms do not bind — and that is the
+  // one thing this gate exists to prevent. See lib/legal/documents.ts.
+  const agreed = agreedIn(form, SIGNUP_DOCUMENTS);
+  if (agreed.length !== SIGNUP_DOCUMENTS.length) {
+    redirect(`${back}&error=terms`);
+  }
 
   if (typeof password !== "string" || password.length < MIN_PASSWORD) {
     redirect(`${back}&error=short`);
@@ -211,6 +232,15 @@ export async function setCreatorPassword(form: FormData): Promise<void> {
       inviteTokenExpiresAt: null,
       lastLoginAt: new Date(),
     },
+  });
+
+  // After the row is updated, so the acceptance points at a live creator, and
+  // before the session, so nobody is ever signed in without a record of what
+  // they agreed to.
+  await recordAcceptance({
+    documents: agreed,
+    signer: { creatorId: creator.id },
+    gate: "creator:set-password",
   });
 
   await setSession(creator.id);
@@ -668,8 +698,34 @@ async function currentOrigin(): Promise<string> {
  * if the write below fails and they press the button again, Stripe hands back
  * the same account rather than opening a second one in their name.
  */
-export async function startPayoutSetup(): Promise<void> {
+/**
+ * Appointing Nspiire to receive a brand's payment — asked for on its own, at
+ * the moment it becomes operative, and separately from the terms as a whole.
+ * See src/app/creator/payout-setup/page.tsx for why that separation matters.
+ */
+const PAYOUT_DOCUMENTS: PublishedDocument[] = ["PAYMENT_AGENCY"];
+
+export async function startPayoutSetup(form?: FormData): Promise<void> {
   const creator = await requireCreator();
+
+  // The appointment comes first, and it is enforced HERE rather than on the
+  // page that collects it — a check that lives in the form can be walked
+  // around by posting to the action. /creator/payout-setup only gathers what
+  // this line requires.
+  //
+  // The button on /creator carries no box, so it arrives with nothing agreed
+  // and lands on that page. A creator who has already appointed us is not
+  // asked twice.
+  const appointed = form ? agreedIn(form, PAYOUT_DOCUMENTS) : [];
+  if (appointed.length === PAYOUT_DOCUMENTS.length) {
+    await recordAcceptance({
+      documents: appointed,
+      signer: { creatorId: creator.id },
+      gate: "creator:payout-setup",
+    });
+  } else if (!(await hasAccepted({ creatorId: creator.id }, "PAYMENT_AGENCY"))) {
+    redirect("/creator/payout-setup");
+  }
 
   let accountId = creator.stripeAccountId;
   if (!accountId) {

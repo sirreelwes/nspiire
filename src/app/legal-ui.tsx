@@ -34,6 +34,21 @@ export function LegalPage({
   );
 }
 
+/**
+ * A heading turned into an anchor — "Payments" becomes `#payments`.
+ *
+ * So a clause can be cited. One section of the terms now points at another
+ * (the payment-agency appointment is described under Payments and referred to
+ * from What Nspiire does), and a contract or an email that needs to name a
+ * clause should be able to link to it rather than quote it and drift.
+ */
+export function sectionId(heading: string): string {
+  return heading
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 export function Section({
   heading,
   children,
@@ -42,7 +57,7 @@ export function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section>
+    <section id={sectionId(heading)} className="scroll-mt-8">
       <h2 className="text-sm font-medium uppercase tracking-wide text-neutral-400">
         {heading}
       </h2>

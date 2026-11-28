@@ -19,7 +19,7 @@ export const metadata: Metadata = {
  */
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="31 August 2026">
+    <LegalPage title="Privacy Policy" updated="28 November 2026">
       <Section heading="Who we are">
         <p>
           Nspiire is operated by VerMar Design LLC (&ldquo;we&rdquo;). We can be
@@ -46,6 +46,17 @@ export default function PrivacyPage() {
             We read these counts only; we do not download or store your videos.
           </li>
         </ul>
+        <p>
+          <strong className="font-medium">A record of what you agreed to.</strong>{" "}
+          When you accept our terms, our privacy policy, or the appointment that
+          lets us collect a brand&rsquo;s payment for you, we store which
+          document you accepted, the exact version and a fingerprint of its
+          text, when, and the IP address and browser the acceptance came from.
+          We keep it because an agreement nobody can evidence is not an
+          agreement, and because the law requires us to be able to show it. We
+          keep it even if you later delete your account, with your account
+          detached from it.
+        </p>
         <p>
           We read no data about any other TikTok user. Nspiire cannot post,
           comment, message, or take any other action on your account — the access

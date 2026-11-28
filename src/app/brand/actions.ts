@@ -1,6 +1,9 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { agreedIn } from "@/lib/legal/agreed";
+import { recordAcceptance } from "@/lib/legal/record";
+import type { PublishedDocument } from "@/lib/legal/documents";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -53,6 +56,8 @@ async function setSession(id: string) {
   });
 }
 
+const SIGNUP_DOCUMENTS: PublishedDocument[] = ["PRIVACY_POLICY"];
+
 export async function brandApply(form: FormData): Promise<void> {
   // Which door they came in by. A manager's sign-up carries the first song
   // as a brief; everything else about the account is the same.
@@ -84,6 +89,15 @@ export async function brandApply(form: FormData): Promise<void> {
   if (typeof password !== "string" || password.length < MIN_PASSWORD) {
     redirect(`${back}?error=short`);
   }
+  // Only the privacy policy today. There is no brand-facing terms page yet —
+  // legal/brand-terms.md is the draft, and BRAND_TERMS is in the enum and in
+  // UNPUBLISHED so that wiring it here is one line the day the page lands.
+  // Until then a brand has agreed to how we handle their data and to nothing
+  // else, which is worth knowing rather than papering over.
+  const agreed = agreedIn(form, SIGNUP_DOCUMENTS);
+  if (agreed.length !== SIGNUP_DOCUMENTS.length) {
+    redirect(`${back}?error=terms`);
+  }
   if (kind === "MUSIC" && !brief) redirect(`${back}?error=track`);
 
   const existing = await prisma.brandAccount.findUnique({ where: { email } });
@@ -103,6 +117,12 @@ export async function brandApply(form: FormData): Promise<void> {
       briefs: brief ? { create: brief } : undefined,
       // PENDING by default — on the list, not a member.
     },
+  });
+
+  await recordAcceptance({
+    documents: agreed,
+    signer: { brandAccountId: account.id },
+    gate: "brand:apply",
   });
 
   // Counted toward the hour, so the ceiling limits sign-ups and not only the

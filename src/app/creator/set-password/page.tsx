@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/Logo";
 import { arch } from "@/components/Button";
+import { Agree } from "@/components/Agree";
 import { prisma } from "@/lib/prisma";
 import { setCreatorPassword } from "../actions";
 
@@ -13,6 +14,8 @@ const MESSAGES: Record<string, string> = {
   short: "Use at least 12 characters.",
   mismatch: "Those two passwords don't match.",
   invalid: "That invite link has expired or has already been used.",
+  terms:
+    "Tick the box to say you agree to the terms. We have to have a record of it.",
 };
 
 /** Invite acceptance. The token is single-use and expires after 7 days. */
@@ -102,6 +105,7 @@ export default async function SetPasswordPage(
                 className={field}
               />
             </label>
+            <Agree documents={["CREATOR_TERMS", "PRIVACY_POLICY"]} />
             <button type="submit" className={arch("primary", "md", "mt-2 w-full")}>
               Set password and sign in
             </button>

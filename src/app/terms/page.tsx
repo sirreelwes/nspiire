@@ -50,7 +50,17 @@ export default function TermsPage() {
         </p>
         <p>
           Nspiire acts on your instructions. It is not your legal representative,
-          your agent in the legal sense, your accountant, or your lawyer.
+          your accountant, or your lawyer, and it does not negotiate, accept
+          terms or sign anything for you.
+        </p>
+        <p>
+          There is exactly one thing it is your agent for, and it is a narrow
+          one: receiving a brand&rsquo;s payment on your behalf so it can be
+          paid on to you. That appointment, and its limits, are set out under{" "}
+          <a href="#payments" className="underline underline-offset-4">
+            Payments
+          </a>
+          .
         </p>
       </Section>
 

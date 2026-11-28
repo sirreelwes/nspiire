@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Agree } from "@/components/Agree";
 import { LogoMark } from "@/components/Logo";
 import { ALERT, FIELD, SOLID } from "@/components/console-ui";
 import { FormGate } from "@/components/FormGate";
@@ -9,6 +10,8 @@ export const dynamic = "force-dynamic";
 const field = FIELD;
 
 const MESSAGES: Record<string, string> = {
+  terms:
+    "Tick the box to say you agree to the privacy policy. We keep a record of it.",
   missing: "Company and contact name are both needed.",
   email: "Enter a valid work email.",
   short: "Use at least 12 characters.",
@@ -107,6 +110,7 @@ export default async function BrandApplyPage(
           />
           <span className="text-sm text-[var(--ink-soft)]">At least 12 characters.</span>
         </label>
+        <Agree documents={["PRIVACY_POLICY"]} />
         <button type="submit" className={`${SOLID} mt-2 w-full`}>
           Join the interest list
         </button>

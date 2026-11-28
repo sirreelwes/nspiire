@@ -4,6 +4,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { FormGate } from "@/components/FormGate";
 import { brandApply } from "@/app/brand/actions";
 import { SoundBriefFields } from "@/app/brand/sound-brief-fields";
+import { Agree } from "@/components/Agree";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,8 @@ const field =
   "rounded-xl border border-neutral-300 px-4 py-3.5 text-base dark:border-neutral-700 dark:bg-neutral-900";
 
 const MESSAGES: Record<string, string> = {
+  terms:
+    "Tick the box to say you agree to the privacy policy. We keep a record of it.",
   missing: "The company name and your name are both needed.",
   email: "Enter a valid work email.",
   short: "Use at least 12 characters.",
@@ -102,6 +105,7 @@ export default async function MusicPage(props: PageProps<"/music">) {
           <span className="text-sm text-neutral-500">At least 12 characters.</span>
         </label>
 
+        <Agree documents={["PRIVACY_POLICY"]} />
         <SubmitButton pending="Adding you…" className="mt-2 w-full">
           Send us the song
         </SubmitButton>
