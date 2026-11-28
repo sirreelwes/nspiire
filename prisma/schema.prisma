@@ -31,6 +31,7 @@ model Creator {
   opportunities    Opportunity[]
   brandInterest    BrandInterest[]
   callApplications CallApplication[]
+  callFits         CallFit[]
 
   /// Whether this creator appears on the roster brands browse.
   ///
@@ -866,6 +867,7 @@ model Call {
   reviewNote String?
 
   applications CallApplication[]
+  fits         CallFit[]
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 
@@ -961,6 +963,57 @@ enum ApplicationStatus {
   PASSED
   /// The creator changed their mind before a decision.
   WITHDRAWN
+}
+
+/// How close one call is to what one creator actually makes.
+///
+/// Stored, never computed on render. The judgement is a model call — the
+/// feed's old answer was a word match on the niche, which missed a skincare
+/// call for a beauty creator — and a model call on the way into a feed is a
+/// feed nobody waits for. So a (call, creator) pair is scored once, after the
+/// response has gone out, and every later load reads this table.
+///
+/// A row is an OPINION ABOUT AN ORDER and nothing more. It never hides a call,
+/// it is never shown to the brand, and it is not a number this app will ever
+/// put next to money: pricing stays out of the model's hands for the reasons
+/// lib/deals/advisor.ts sets out at length. Being wrong here costs a creator
+/// one scroll.
+model CallFit {
+  id        String  @id @default(cuid())
+  callId    String
+  /// Cascading, which nothing else in this schema does, because a fit is the
+  /// only thing here that is purely DERIVED: an opinion about a row, worth
+  /// nothing once that row is gone. CallApplication beside it is deleted by
+  /// hand in scripts/purge-brand-accounts.cjs precisely because a hand raised
+  /// is a consent event somebody should have to decide to destroy. This is
+  /// not, and leaving it to RESTRICT would mean a purge of a brand account
+  /// failing on a score.
+  call      Call    @relation(fields: [callId], references: [id], onDelete: Cascade)
+  creatorId String
+  creator   Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  /// 0–1, the same scale as Opportunity.fitScore. Read in bands rather than
+  /// compared digit by digit — see fitBand() in lib/calls/fit.ts, which is
+  /// what actually orders the feed.
+  score     Float
+  /// Why, in one line, in words a creator would find useful. Shown when they
+  /// open the card and never on the collapsed poster: the reason is there to
+  /// be read, not asserted over a feed.
+  rationale String
+
+  /// What this judgement was made ABOUT — fitBasis() over the creator's niche,
+  /// what they make, their size band, and the call's own words.
+  ///
+  /// The row is read only while the basis still matches. A creator who
+  /// rewrites their niche, or a brand who rewrites the call, gets re-scored
+  /// rather than keeping an answer about who they used to be. Banding the
+  /// follower count is what stops ordinary audience drift invalidating every
+  /// row overnight.
+  basis    String
+  scoredAt DateTime @default(now())
+
+  @@unique([callId, creatorId])
+  @@index([creatorId])
 }
 
 /// A cut of content the creator made for a deal, put in front of the brand.

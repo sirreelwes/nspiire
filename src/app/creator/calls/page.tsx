@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { CreatorNav } from "@/components/CreatorNav";
 import { arch } from "@/components/Button";
 import { CallCard } from "@/components/CallPoster";
@@ -7,6 +8,18 @@ import { requireCreator } from "@/lib/auth/creator";
 import { looksRelevant } from "@/lib/calls/poster";
 import { floorLine, lowestFloor, reachesFloor } from "@/lib/calls/match";
 import { byProminence } from "@/lib/calls/prominence";
+import {
+  byFit,
+  byNewest,
+  fitBand,
+  fitBasis,
+  isStale,
+  keywordTerms,
+  matchesKeyword,
+  STRONG,
+  type FitBand,
+} from "@/lib/calls/fit";
+import { fitsFor, refreshFits, signalsFor, type Unjudged } from "@/lib/calls/fits";
 import {
   TIER_LABELS,
   canSeeCall,
@@ -24,6 +37,12 @@ import type { Platform } from "@/lib/creators/onboarding";
 
 export const dynamic = "force-dynamic";
 
+/* The response does not wait on a model, but the `after()` work that scores
+   the unjudged pairs runs inside this route's own budget — and the platform's
+   default limit is the same abort that killed "Find brand partners" on
+   /creator. Nothing a creator sees is slower for this; see refreshFits(). */
+export const maxDuration = 300;
+
 /**
  * "10,000 on TikTok" — one platform's bar, for a card that is about one
  * platform. requirementsLine() says the whole sentence, every route at once,
@@ -38,10 +57,44 @@ function followerLine(need: number | undefined, platform: Platform): string | nu
 /**
  * The feed.
  *
- * One column of posters, newest-and-closest-to-you first, and nothing else on
- * the page. No filter bar, no tabs, no search, no counts — a creator opening
- * this is deciding whether anything here is worth their week, and every
- * control added to that is a reason to put the phone down.
+ * One column of posters, closest-to-you first, and two controls over it. What
+ * this comment said until now was: no filter bar, no tabs, no search, no
+ * counts — a creator opening this is deciding whether anything here is worth
+ * their week, and every control added to that is a reason to put the phone
+ * down. That is still the bar. Two things were judged to clear it, and the
+ * reasoning is here rather than in a commit message because the next person to
+ * want a control on this page should have to clear the same bar.
+ *
+ * ONE ORDERING, not a sort menu. "For you" is the default, and it is now a
+ * real judgement: Casting (lib/agents/casting.ts) scores how close a brand is
+ * to what this creator actually makes, stored on CallFit and read back here,
+ * where the old answer was whether the niche and the call happened to share a
+ * word — which missed a skincare call for a beauty creator every time. Beside
+ * it is one quiet link, "newest first", because a creator who looked yesterday
+ * wants what has arrived since and that is the one thing a fit ranking takes
+ * away from them. There is no third position: what it pays already breaks
+ * every tie inside a band (byFit()), so a "best paid" tab would be a control
+ * that changes nothing.
+ *
+ * ONE KEYWORD BOX, which is a narrowing and not a filter bar. A creator who
+ * already knows the word — swimwear, a brand's name — is otherwise reading
+ * four posters at a time looking for it. It is a plain text match against what
+ * the brand typed (matchesKeyword()) and it deliberately goes nowhere near a
+ * model: someone typing "swimwear" wants the word, and a model between them
+ * and the word is latency and a surprise.
+ *
+ * Still not here, and not negotiable: tabs, a count of how many other creators
+ * raised a hand, and any score shown as a number. The fit judgement is a
+ * sentence a creator can read when they open a card and disagree with — see
+ * CallCard's `reason`. A percentage next to a poster would be this app telling
+ * somebody how much a brand is going to like them.
+ *
+ * No model call happens on the way into this page. The feed reads stored
+ * judgements and renders; the pairs nothing has judged yet are sent to Casting
+ * in `after()`, once the response has gone out. A brand-new call is therefore
+ * ordered by the old word match on its first appearance and properly from the
+ * next load on — which is the right trade: the page staying fast is worth more
+ * than one call being in the right place one load earlier.
  *
  * Four at a time for the same reason the shortlist is three: a feed that never
  * ends is a feed nobody finishes, and "show me four more" is one tap.
@@ -66,11 +119,18 @@ const BATCH = 4;
 
 export default async function CreatorCallsPage(props: PageProps<"/creator/calls">) {
   const creator = await requireCreator();
-  const { show, error } = await props.searchParams;
+  const { show, error, q, sort } = await props.searchParams;
+
+  // What they typed, and which way the feed is pointing. "For you" is the
+  // default, so the URL only ever carries the other one — a creator who has
+  // not touched the toggle has no state to lose.
+  const typed = typeof q === "string" ? q.slice(0, 80).trim() : "";
+  const terms = keywordTerms(typed);
+  const forYouFirst = sort !== "new";
 
   const now = new Date();
 
-  const [open, mine] = await Promise.all([
+  const [open, mine, fits] = await Promise.all([
     prisma.call.findMany({
       where: {
         status: "OPEN",
@@ -100,6 +160,9 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
       },
       orderBy: { createdAt: "desc" },
     }),
+    // Every fit judgement this creator has, in one read. Scores, not calls:
+    // nothing here decides WHICH calls are in the feed, only their order.
+    fitsFor(creator.id),
   ]);
 
   const answered = new Set(mine.map((a) => a.callId));
@@ -110,22 +173,70 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
   // because the floor lives in a Json column and because one definition of
   // "clears the floor" — lib/calls/match.ts — is worth more than a faster
   // query on a feed this size.
+  //
+  // The keyword goes on before any of this, so the floor footnote below counts
+  // what is under their rate AND matches what they typed — a search that says
+  // "nothing here" over a note about eleven other calls would be two answers
+  // to one question. It narrows the feed only: the hands in "Yours" are theirs
+  // and do not come and go with a search box.
   const unanswered = open
     .filter((c) => canSeeCall(c, creator.audience))
-    .filter((c) => !answered.has(c.id));
+    .filter((c) => !answered.has(c.id))
+    .filter((c) => matchesKeyword(c, terms));
   const inRange = unanswered.filter((c) => reachesFloor(c, creator.guardrails));
   const underFloor = unanswered.length - inRange.length;
   const floor = lowestFloor(creator.guardrails);
 
-  // Relevance decides the ORDER only, and it is a word match on the niche —
-  // see looksRelevant(). Anything a creator has already answered comes out of
-  // the feed entirely and sits in its own section above it.
+  // How close each call is to what this creator makes, read from CallFit and
+  // used only while the judgement is still about them and about this version
+  // of the call — isStale(). A pair with nothing current falls back to the
+  // word match, which can reach the middle band and never the top.
+  //
+  // Per CALL, not per card: a call priced on two platforms becomes two cards
+  // below, and asking the same question twice about the same two strings would
+  // be two rows for one judgement.
+  const signals = signalsFor(creator);
+  const unjudged: Unjudged[] = [];
+  const judged = new Map<string, { band: FitBand; mark: boolean; reason: string | null }>();
+  for (const c of inRange) {
+    const basis = fitBasis(signals, c);
+    const stored = fits.get(c.id);
+    const fit = stored && !isStale(stored, basis) ? stored : null;
+    const wordMatch = looksRelevant(c, creator.niche);
+    judged.set(c.id, {
+      band: fitBand(fit, wordMatch),
+      // The mark says "this looks like you", and it means whichever of the two
+      // answers we actually have: the judgement where there is one, the word
+      // match where there is not. Without the second half, a creator's first
+      // visit after a new call lands would show them a feed with no marks at
+      // all, which is a step back from what the page did before any of this.
+      mark: fit ? fit.score >= STRONG : wordMatch,
+      reason: fit?.rationale ?? null,
+    });
+    if (fit == null) unjudged.push({ call: c, basis });
+  }
+
+  // Scored after the response, never before it. The batch is capped inside
+  // Casting, so the ones most likely to be looked at are sent first — which on
+  // this page means the best paid, the same order the feed itself uses.
+  if (unjudged.length > 0) {
+    unjudged.sort((a, b) => byProminence(a.call, b.call));
+    after(() => refreshFits(creator, unjudged));
+  }
+
+  // Anything a creator has already answered comes out of the feed entirely and
+  // sits in its own section above it.
   // One per card, and a card is now a call-and-platform rather than a call:
   // annotated because the two branches below return different shapes of the
   // same thing and an inferred union of them sorts nothing.
   type FeedCard = {
     call: (typeof inRange)[number];
+    /** Which of the three fit bands this call is in — what orders the feed. */
+    band: FitBand;
+    /** Whether it wears the "looks like you" mark. See the loop above. */
     forYou: boolean;
+    /** Casting's one line, or null where nothing has judged this pair yet. */
+    reason: string | null;
     needs: string | null;
     /**
      * True when what is in the way is the reading rather than the audience.
@@ -153,7 +264,8 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
       );
       const short = shortfalls(requirements, creator.audience);
       const qualified = qualifiedPlatforms(requirements, creator.audience);
-      const forYou = looksRelevant(c, creator.niche);
+      // Judged once per call, above; both of a split call's cards carry it.
+      const fit = judged.get(c.id) ?? { band: 0 as FitBand, mark: false, reason: null };
 
       // What stands between them and this call, said the way they need to
       // hear it. Where their own figures clear a route the brand offered,
@@ -174,7 +286,9 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
         return [
           {
             call: c,
-            forYou,
+            band: fit.band,
+            forYou: fit.mark,
+            reason: fit.reason,
             requirement: requirementsLine(requirements),
             needs: needsAnywhere,
             reading: needsAnywhere != null && unreadAnywhere,
@@ -195,7 +309,9 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
 
       return offered.map((platform) => ({
         call: c,
-        forYou,
+        band: fit.band,
+        forYou: fit.mark,
+        reason: fit.reason,
         requirement: requirementsLine(requirements),
         platform,
         reading:
@@ -218,14 +334,17 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
               needsAnywhere,
       }));
     })
-    // Answerable first, THEN relevance, then prominence — what it pays.
-    // A call they can act on today outranks a better-matched one they cannot,
-    // and both beat nothing.
+    // Answerable first, whichever way the feed is pointing. That one is not a
+    // preference and so it is not on the toggle: a call they can act on today
+    // outranks a better-matched one they cannot, and both beat nothing.
+    //
+    // After it, one of two orderings and no third — byFit() is fit band then
+    // what it pays, byNewest() is what arrived last. See the header comment
+    // for why those two and not a sort menu.
     .sort(
       (a, b) =>
         Number(a.needs != null) - Number(b.needs != null) ||
-        Number(b.forYou) - Number(a.forYou) ||
-        byProminence(a.call, b.call),
+        (forYouFirst ? byFit(a, b) : byNewest(a, b)),
     );
 
   const outOfReach = fresh.filter((f) => f.needs != null).length;
@@ -245,6 +364,26 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
   );
   const shown = fresh.slice(0, limit);
   const remaining = fresh.length - shown.length;
+
+  /**
+   * The feed's own URL, carrying whatever the creator has set.
+   *
+   * Every link on the page goes through this, because the two controls have to
+   * survive each other: a creator who typed a word and then asked for four
+   * more must not get four more of everything, and one who switched to newest
+   * must not be put back by a "show me more". Empty values are left off, so
+   * the default state of the page is a clean /creator/calls.
+   */
+  const feed = (params: Record<string, string | number | undefined>): string => {
+    const p = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value) p.set(key, String(value));
+    }
+    const query = p.toString();
+    return query ? `?${query}` : "";
+  };
+  /** On the URL only when it is not the default. */
+  const pointing = forYouFirst ? undefined : "new";
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-5 py-10 sm:py-14">
@@ -311,8 +450,72 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
             Also open
           </h2>
         )}
+
+        {/* The two controls, over the feed and nowhere else on the page — the
+            header comment argues for both. The box has no button: one text
+            field submits on the key the on-screen keyboard is already
+            offering, and a button beside it would be furniture. */}
+        <div className={`${mine.length > 0 ? "mt-5" : ""} flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5`}>
+          <form action="/creator/calls" className="min-w-0 flex-1">
+            {/* Which way the feed is pointing survives a search. */}
+            {!forYouFirst && <input type="hidden" name="sort" value="new" />}
+            <input
+              type="search"
+              name="q"
+              defaultValue={typed}
+              maxLength={80}
+              placeholder="A word, or a brand — swimwear, denim, skincare"
+              aria-label="Find an open call by word"
+              className="w-full rounded-xl border border-neutral-300 bg-transparent px-4 py-3 text-base leading-snug outline-none transition-colors focus:border-neutral-500 dark:border-neutral-700 dark:focus:border-neutral-400"
+            />
+          </form>
+
+          {/* One link, not a pair of tabs: it says what the other position is
+              rather than making a creator read two labels to find out which
+              one they are on. */}
+          <Link
+            href={`/creator/calls${feed({ q: typed, sort: forYouFirst ? "new" : undefined })}`}
+            className="shrink-0 text-base text-neutral-500 underline underline-offset-4"
+          >
+            {forYouFirst ? "Newest first" : "Closest to you first"}
+          </Link>
+        </div>
+
+        {/* Said rather than drawn as a chip with an x on it. The page is
+            telling them what it has done to their feed, in the same voice as
+            the footnotes about their floor. */}
+        {terms.length > 0 && shown.length > 0 && (
+          <p className="mt-4 text-base leading-snug text-neutral-500">
+            Showing the open calls with {typed.includes(" ") ? "those words" : "that word"} in
+            them.{" "}
+            <Link
+              href={`/creator/calls${feed({ sort: pointing })}`}
+              className="underline underline-offset-4"
+            >
+              Show everything
+            </Link>
+            .
+          </p>
+        )}
+
         {shown.length === 0 ? (
-          underFloor > 0 && floor != null ? (
+          /* A search that matched only calls under their own floor falls
+             through to the floor note below, which already counts within the
+             search: their rate is the more useful answer of the two. */
+          terms.length > 0 && underFloor === 0 ? (
+            <p className="mt-4 text-lg leading-snug text-neutral-500">
+              Nothing open with that in it.{" "}
+              <Link
+                href={`/creator/calls${feed({ sort: pointing })}`}
+                className="underline underline-offset-4"
+              >
+                Show everything
+              </Link>{" "}
+              — or try a plainer word. This searches what the brand wrote, so
+              it finds &ldquo;swim&rdquo; in swimwear and nothing in a call
+              that never says it.
+            </p>
+          ) : underFloor > 0 && floor != null ? (
             <p className="mt-4 text-lg leading-snug text-neutral-500">
               Nothing open at your rate. There {underFloor === 1 ? "is" : "are"}{" "}
               {underFloor} {underFloor === 1 ? "call" : "calls"} open paying
@@ -332,8 +535,10 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
             </p>
           )
         ) : (
-          <ul className={`${mine.length > 0 ? "mt-4" : ""} flex flex-col gap-8`}>
-            {shown.map(({ call, forYou, needs, requirement, platform, pay, both }) => (
+          /* A fixed margin now, not one that depends on the "Also open"
+             heading: the controls row sits above the list either way. */
+          <ul className="mt-6 flex flex-col gap-8">
+            {shown.map(({ call, forYou, reason, needs, requirement, platform, pay, both }) => (
               <CallCard
                 key={platform ? `${call.id}-${platform}` : call.id}
                 call={call}
@@ -347,6 +552,7 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
                 }
                 chosenCount={call._count.applications}
                 forYou={forYou}
+                reason={reason}
                 needs={needs}
                 platform={platform}
                 pay={pay}
@@ -361,7 +567,7 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
         {remaining > 0 && (
           <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
             <Link
-              href={`/creator/calls?show=${limit + BATCH}`}
+              href={`/creator/calls${feed({ q: typed, sort: pointing, show: limit + BATCH })}`}
               className={arch("secondary", "md")}
             >
               Show me {Math.min(BATCH, remaining)} more

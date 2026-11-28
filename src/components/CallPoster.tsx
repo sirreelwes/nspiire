@@ -250,8 +250,10 @@ export function CallCard({
   call,
   href,
   chosenCount = 0,
-  /** Set when the call matches this creator's niche — one small mark, not a score. */
+  /** Set when the call looks like this creator's work — one small mark, not a score. */
   forYou,
+  /** Casting's one line on why, read only when they open the card. */
+  reason,
   /** What this creator has already done about it, if anything. */
   standing,
   /**
@@ -270,6 +272,15 @@ export function CallCard({
   href: string;
   chosenCount?: number;
   forYou?: boolean;
+  /**
+   * WHY it looks like them, in the agent's own line — see runCasting().
+   *
+   * Set under the mark when the card is open, and deliberately not on the
+   * collapsed poster: a feed of cards each explaining itself is a feed of
+   * arguments. It is also why no score is ever printed. The mark is a claim a
+   * creator can disagree with, and this is the sentence that lets them.
+   */
+  reason?: string | null;
   standing?: string | null;
   needs?: string | null;
   /**
@@ -361,6 +372,17 @@ export function CallCard({
           {(forYou || standing) && (
             <p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-[var(--logo-accent)] sm:text-sm">
               {standing ?? "Looks like you"}
+            </p>
+          )}
+
+          {/* The reason, under the mark and in the body's own grey — the mark
+              is the accent's job, and a second line in the accent would read
+              as a second claim rather than as the first one's evidence. Only
+              on a card that is wearing the mark: a line explaining a fit
+              nobody asserted is an argument with nobody. */}
+          {forYou && reason && !standing && (
+            <p className="mb-2 text-base leading-snug text-neutral-500">
+              {reason}
             </p>
           )}
 

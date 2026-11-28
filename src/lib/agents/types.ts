@@ -31,6 +31,7 @@ export type ApprovalPolicy = z.infer<typeof ApprovalPolicySchema>;
 
 export type AgentName =
   | "scout"
+  | "casting"
   | "pitch"
   | "negotiator"
   | "counsel"
