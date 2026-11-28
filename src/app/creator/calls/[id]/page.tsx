@@ -129,14 +129,14 @@ export default async function CreatorCallPage(props: PageProps<"/creator/calls/[
         <Poster
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
-          overline={call.vibe}
+          headline={call.title}
           format={call.format}
           pay={payParts(call)}
           tall
         />
       </div>
 
-      <h1 className="mt-8 font-display text-4xl font-medium leading-[1.05] tracking-tight sm:text-5xl">
+      <h1 className="sr-only">
         {call.title}
       </h1>
 

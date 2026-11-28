@@ -135,7 +135,6 @@ export function CallComposer({
           seed={posterSeed({ brandAccountId, title: headline })}
           company={companyName}
           headline={headline || "Your campaign name goes here"}
-          overline={vibe.trim() || null}
           format={format}
           pay={pay}
         />

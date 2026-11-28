@@ -16,7 +16,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Campaign calls",
+  title: "Nspiired Campaigns",
   description:
     "Brands posting what they're looking for — what each call pays and the audience it needs.",
 };
@@ -56,7 +56,7 @@ export default async function CampaignsPage() {
 
       <div className="rule-accent" />
       <h1 className="mt-6 font-display text-4xl font-medium leading-[1.05] tracking-tight sm:text-5xl">
-        Campaign calls
+        Nspiired Campaigns
       </h1>
       <p className="mt-4 max-w-xl text-lg leading-snug text-neutral-500">
         Brands saying what they&apos;re looking for, what it pays, and how big

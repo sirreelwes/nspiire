@@ -45,7 +45,6 @@ export function Poster({
   seed,
   company,
   headline,
-  overline,
   format,
   pay,
   tall,
@@ -54,16 +53,11 @@ export function Poster({
   seed: string;
   company: string;
   /**
-   * The campaign's own name, and the largest type on the poster. This used
-   * to be the "three words for the feeling" line, with the name set small
-   * underneath -- which meant a poster whose biggest words were "balmy,
-   * backlit, nearly midnight" and no sign of what the campaign was called.
-   * A creator scanning a feed is looking for the thing, not the mood.
+   * The call's title, set at the foot of the poster where the brand's "three
+   * words for the feeling" used to stand. The brand's name is the largest
+   * type up top; this says which of its campaigns this is.
    */
   headline?: string | null;
-  /** The feeling, if the brand gave one. Art direction, so it sits above the
-   *  name at caption size rather than standing in for it. */
-  overline?: string | null;
   format?: string | null;
   /**
    * What it pays, from `payParts()` — the amount and its unit kept apart so
@@ -91,63 +85,52 @@ export function Poster({
         ].join(", "),
       }}
     >
-      {/* The credit line and the price, at opposite ends of the same row.
-          The company is set small and letter-spaced, out of the way of the
-          words that matter; the price is the loudest thing up here after the
-          headline, because "what does it pay" is the question a creator is
-          actually scrolling with. */}
-      {/* Wraps rather than clips. Below about 340px the credit line and the
-          price together need more than the row has, and the card's own
-          overflow-hidden means the loser is silently cut off mid-number —
-          "$400–2,00". Allowed to wrap, the price drops to its own line and
-          stays right-aligned, which is a worse layout and a readable one. */}
-      <div className="relative z-10 flex flex-wrap items-start justify-between gap-x-5 gap-y-2">
-        <p className="text-xs font-medium uppercase tracking-[0.22em] text-white/75 sm:text-sm">
+      {/* The brand, then what it pays — stacked at the top, the brand in
+          the largest type on the poster and the price one step under it.
+          Whose campaign it is and what it pays are the two things a
+          creator reads first, so they are the first two things on the card,
+          in that order. Both wrap rather than clip: the card is
+          overflow-hidden, and a long brand name or a wide band at 375px
+          must drop to a second line, not lose its last characters. */}
+      <div className="relative z-10 min-w-0">
+        <p
+          className={`break-words font-display font-semibold uppercase leading-[0.95] tracking-tight text-white ${
+            tall ? "text-4xl sm:text-6xl" : "text-3xl sm:text-5xl"
+          }`}
+        >
           {company}
         </p>
 
-        {pay && (
-          /* Wider on a phone than on a desktop, which looks backwards and
-             is not: at 375px a plain "$400–2,000" is already most of the
-             line, and half the row breaks it across two. The company name
-             is small and wraps without complaint, so it yields first. */
-          <p className="ml-auto max-w-[62%] shrink-0 text-right sm:max-w-[48%]">
-            {pay.unit ? (
-              <>
-                <span
-                  className={`block font-display font-medium leading-none tracking-tight text-white ${
-                    tall ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl"
-                  }`}
-                >
-                  {pay.amount}
-                </span>
-                <span className="mt-1.5 block text-[0.6875rem] uppercase tracking-[0.18em] text-white/70 sm:text-xs">
-                  {pay.unit}
-                </span>
-              </>
-            ) : (
-              /* No unit means this is the brand's own free-text line from
-                 before the band — a phrase, not a figure. Set at the credit
-                 line's weight so a long one wraps quietly instead of
-                 shouting a sentence across the poster. */
-              <span className="block text-sm leading-snug text-white/85 sm:text-base">
+        {pay &&
+          (pay.unit ? (
+            <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
+              <span
+                className={`font-display font-medium leading-none tracking-tight text-white ${
+                  tall ? "text-3xl sm:text-5xl" : "text-2xl sm:text-4xl"
+                }`}
+              >
                 {pay.amount}
               </span>
-            )}
-          </p>
-        )}
+              <span className="text-[0.6875rem] uppercase tracking-[0.18em] text-white/75 sm:text-xs">
+                {pay.unit}
+              </span>
+            </p>
+          ) : (
+            /* No unit means this is the brand's own free-text line from
+               before the band — a phrase, not a figure. Set quieter so a long
+               one wraps instead of shouting a sentence across the poster. */
+            <p className="mt-2 text-base leading-snug text-white/85 sm:text-lg">
+              {pay.amount}
+            </p>
+          ))}
       </div>
 
-      <div className="relative z-10">
-        {overline && (
-          <p className="mb-2 text-[0.6875rem] uppercase tracking-[0.18em] text-white/70 sm:text-xs">
-            {overline}
-          </p>
-        )}
+      {/* Where the vibe line used to be: the call's own title. */}
+      <div className="relative z-10 mt-8">
         {headline && (
           <p
             className={`font-display font-medium leading-[1.1] tracking-tight text-white ${
-              tall ? "text-3xl sm:text-5xl" : "text-2xl sm:text-3xl"
+              tall ? "text-2xl sm:text-4xl" : "text-xl sm:text-2xl"
             }`}
           >
             {headline}
@@ -224,7 +207,6 @@ export function CallCard({
           seed={posterSeed(call)}
           company={call.brandAccount.companyName}
           headline={call.title}
-          overline={call.vibe}
           format={call.format}
           pay={pay}
         />
