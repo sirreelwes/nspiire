@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Jost } from "next/font/google";
+import { OnReturn } from "@/components/OnReturn";
 import "./globals.css";
 
 /** The logo is set in Jost; self-hosted by next/font so there is no external
@@ -65,7 +66,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`h-full antialiased ${jost.variable}`}>
-      <body className="min-h-full flex flex-col font-sans">{children}</body>
+      <body className="min-h-full flex flex-col font-sans">
+        {/* Nothing to look at. It watches for the app being reopened and goes
+            and gets the page again, because a standalone app on a phone is
+            one document that is never reloaded on its own. */}
+        <OnReturn />
+        {children}
+      </body>
     </html>
   );
 }
