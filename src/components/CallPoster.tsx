@@ -85,7 +85,13 @@ export function Poster({
   return (
     <div
       className={`grain relative flex flex-col justify-between overflow-hidden px-6 py-6 text-white sm:px-8 ${
-        tall ? "min-h-64 sm:min-h-80" : "min-h-44 sm:min-h-52"
+        /* The tall poster used to stand 16/20rem, which on a call with no
+           vibe line left 70-78px of empty wash between the brand block and
+           the title -- enough that it read as something failing to render
+           rather than as space. Halved, to 38px on both viewports: still a
+           band of air holding the two apart, no longer a hole. A call with
+           more in it grows past this, as before. */
+        tall ? "min-h-56 sm:min-h-70" : "min-h-44 sm:min-h-52"
       }`}
       style={{
         // Two layers: a soft highlight where the light would be, over the
