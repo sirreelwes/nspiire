@@ -4,17 +4,14 @@ import { parseMetrics } from "@/lib/creators/metrics";
 import { followerBand } from "./stateMachine";
 
 /**
- * What to ask a brand for, for one opportunity.
- *
- * Lifted out of approveOpportunity so the creator sees the SAME number before
- * approving outreach that gets written onto the deal afterwards. Two code paths
- * computing a price independently is how a creator ends up approving one figure
- * and finding another on the deal.
+ * The opening price on a new deal — a creator picked on a call, or a brand's
+ * interest the creator accepted. One function, so every deal opens on the same
+ * arithmetic however it was born.
  *
  * Not a model call — proposeTerms is deterministic arithmetic over closed-deal
  * benchmarks, the rate card and engagement. Safe to run while rendering a list.
  */
-export async function adviseForOpportunity(
+export async function adviseOpeningTerms(
   // Prisma client; typed loosely for the same reason stateMachine does it —
   // this module must typecheck before `prisma generate` has run.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

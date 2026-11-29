@@ -51,7 +51,7 @@ import { creatorIdentity } from "@/lib/tiktok/identity";
  *      funding: the second updates no rows and says so.
  */
 
-const ACTOR = "books";
+const ACTOR = "system:funding";
 
 function text(form: FormData, key: string): string {
   const v = form.get(key);

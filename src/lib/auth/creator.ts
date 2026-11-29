@@ -124,7 +124,7 @@ export async function currentCreatorId(): Promise<string | null> {
  * beside it. A creator can now sign themselves up, so a valid session no
  * longer means a vetted creator, and the twenty-odd call sites under /creator
  * would each have had to remember to check — one forgotten import and an
- * unapproved account is reading the shortlist. Making the single function
+ * unapproved account is reading the calls. Making the single function
  * everything already calls do both means a new page cannot forget.
  *
  * The redirect goes to /creator/pending, not /creator, because /creator calls

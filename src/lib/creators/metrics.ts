@@ -4,7 +4,7 @@ import { asPlatform, type Audience } from "@/lib/creators/standing";
 /**
  * Audience metrics for one social account — the JSON on SocialAccount.metrics.
  *
- * This is the one definition of that shape. Scout scores brand fit off it and
+ * This is the one definition of that shape. Calls are matched against it and
  * the terms advisor prices deals off it, so a wrong number here becomes a wrong
  * number in a real proposal. Every field records where it came from.
  *

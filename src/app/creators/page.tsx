@@ -3,9 +3,7 @@ import { requireOperator } from "@/lib/auth/operator";
 import Link from "next/link";
 import { prisma, hasDatabase } from "@/lib/prisma";
 import { parseMetrics, formatCount, formatRate } from "@/lib/creators/metrics";
-import { NotConnected, ghostBtn, primaryBtn } from "@/app/deals/ui";
-import { countBrandsWithoutSummary } from "@/lib/brands/summaries";
-import { writeMissingBrandSummaries } from "@/app/brands/actions";
+import { NotConnected, primaryBtn } from "@/app/deals/ui";
 import { arch } from "@/components/Button";
 import {
   approveCreatorApplication,
@@ -14,23 +12,16 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/* Writing summaries is one Claude call from this page's server action, and a
-   model call outruns the platform's default function limit. */
-export const maxDuration = 300;
-
 export default async function CreatorsPage(props: PageProps<"/creators">) {
   await requireOperator("/creators");
   const { notice } = await props.searchParams;
 
-  const [creators, missingSummaries] = hasDatabase
-    ? await Promise.all([
-        prisma.creator.findMany({
-          include: { socials: true, _count: { select: { deals: true } } },
-          orderBy: { createdAt: "desc" },
-        }),
-        countBrandsWithoutSummary(prisma),
-      ])
-    : [[], 0];
+  const creators = hasDatabase
+    ? await prisma.creator.findMany({
+        include: { socials: true, _count: { select: { deals: true } } },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
 
   // Applications first, and out of the roster list entirely. Someone who
   // applied an hour ago is a decision waiting to be made, not a creator —
@@ -55,22 +46,6 @@ export default async function CreatorsPage(props: PageProps<"/creators">) {
         <p className="mt-6 rounded-lg border border-neutral-200 px-4 py-3 text-sm text-neutral-600 dark:border-neutral-800 dark:text-neutral-300">
           {notice}
         </p>
-      )}
-
-      {/* Housekeeping for shortlists that predate Scout's one-line summary.
-          Shown only while there is something to write, so it disappears once
-          the roster is clean. */}
-      {missingSummaries > 0 && (
-        <form action={writeMissingBrandSummaries} className="mt-6 flex flex-wrap items-center gap-3">
-          <span className="text-sm text-neutral-500">
-            {missingSummaries} brand{missingSummaries === 1 ? "" : "s"} on creators&apos; shortlists
-            {missingSummaries === 1 ? " has" : " have"} no one-line summary, so their cards show a
-            rationale sentence instead.
-          </span>
-          <button type="submit" className={ghostBtn}>
-            Write them now
-          </button>
-        </form>
       )}
 
       {/* The queue. Hidden when it is empty rather than showing "nothing

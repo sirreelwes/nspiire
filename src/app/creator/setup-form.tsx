@@ -14,11 +14,11 @@ const MESSAGES: Record<string, string> = {
 /**
  * First-run setup, shown instead of the dashboard until the profile is usable.
  *
- * "Usable" means Scout and the terms advisor can actually run: Scout scores
- * fit on niche, size and offered format, and the advisor prices off the rate
- * card. That is four answers. The form used to ask nine on one screen — floor,
+ * "Usable" means the calls feed and the terms advisor can actually run: calls
+ * are matched on niche, size and offered format, and the advisor prices off
+ * the rate card. That is four answers. The form used to ask nine on one screen — floor,
  * usage window, exclusivity window, blocked categories — before the creator
- * had seen a single brand, which is a contract negotiation as a welcome mat.
+ * had seen a single call, which is a contract negotiation as a welcome mat.
  *
  * Those five still exist, behind one press, with the defaults spelled out so
  * leaving them alone is a decision rather than an omission. completeCreatorProfile

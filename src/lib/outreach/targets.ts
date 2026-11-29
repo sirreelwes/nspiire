@@ -7,8 +7,8 @@
  * `compose` changes every email on the page, and the only thing a target
  * carries is the sentence that is true about that brand and no other.
  *
- * The rules `compose` follows are Pitch's, from src/lib/agents/pitch.ts, for
- * the same reasons they apply there: two short paragraphs then one clear ask,
+ * The rules `compose` follows (once Pitch's, before that agent was removed):
+ * two short paragraphs then one clear ask,
  * exactly one concrete figure and never an invented one, a specific reason why
  * this brand, no "I hope this finds you well", no hype, no emoji, no
  * exclamation marks, nothing promised about results.

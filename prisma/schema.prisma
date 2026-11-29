@@ -28,7 +28,6 @@ model Creator {
   // Approval policy: which gates require human sign-off (default: all)
   approvalPolicy   Json              @default("{}")
   deals            Deal[]
-  opportunities    Opportunity[]
   brandInterest    BrandInterest[]
   callApplications CallApplication[]
   callFits         CallFit[]
@@ -232,10 +231,6 @@ model Brand {
   name              String         @unique
   website           String?
   category          String?
-  // Evidence of creator-sponsorship activity (which creators, platforms, formats)
-  sponsorSignals    Json           @default("{}")
-  contacts          Contact[]
-  opportunities     Opportunity[]
   deals             Deal[]
   // Per-brand relationship memory: tone, history, preferences
   relationshipNotes Json           @default("{}")
@@ -243,8 +238,8 @@ model Brand {
   updatedAt         DateTime       @updatedAt
   accounts          BrandAccount[]
   /// One line on what the company IS — not why they fit. Shown on the card
-  /// before anything is expanded, so a creator can skim a shortlist without
-  /// reading four paragraphs.
+  /// before anything is expanded, so a creator can skim a list of brands
+  /// without reading four paragraphs.
   summary       String?
 
   /// The company's own wordmark, taken off their own website and rebuilt as
@@ -275,55 +270,6 @@ model Brand {
   themeFetchedAt DateTime?
 }
 
-model Contact {
-  id        String   @id @default(cuid())
-  brandId   String
-  brand     Brand    @relation(fields: [brandId], references: [id])
-  name      String?
-  email     String?
-  role      String?
-  source    String? // where Scout found them
-  createdAt DateTime @default(now())
-
-  @@unique([brandId, email])
-}
-
-// A scored lead produced by Scout, before any outreach
-model Opportunity {
-  id               String            @id @default(cuid())
-  creatorId        String
-  creator          Creator           @relation(fields: [creatorId], references: [id])
-  brandId          String
-  brand            Brand             @relation(fields: [brandId], references: [id])
-  fitScore         Float // 0–1, Scout's fit vs. niche/audience/rates/guardrails
-  rationale        String // why Scout thinks this is a fit
-  // The checkable claim behind the fit — a sponsorship they've run, an
-  // ambassador programme. Kept separate from rationale so a human can verify
-  // the fact without re-reading the argument.
-  evidence         String?
-  suggestedFormat  String?
-  status           OpportunityStatus @default(SOURCED)
-  deal             Deal?
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-  // --- Outreach draft ---
-  // The actual email the creator reads and approves. Drafted on demand by the
-  // Pitch agent, not for every brand Scout finds. draftApprovedAt is what makes
-  // "approve outreach" mean approving WORDS rather than a status change.
-  draftSubject     String?
-  draftBody        String?           @db.Text
-  draftGeneratedAt DateTime?
-  draftApprovedAt  DateTime?
-
-  @@unique([creatorId, brandId])
-}
-
-enum OpportunityStatus {
-  SOURCED
-  QUALIFIED // human-approved for outreach
-  REJECTED // creator said no
-  CONVERTED // became a Deal
-}
 
 // Deal state machine — blueprint §4. Transitions ONLY via lib/deals/stateMachine.ts
 model Deal {
@@ -332,8 +278,6 @@ model Deal {
   creator       Creator      @relation(fields: [creatorId], references: [id])
   brandId       String
   brand         Brand        @relation(fields: [brandId], references: [id])
-  opportunityId String?      @unique
-  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id])
   state         DealState    @default(PITCHED)
   // Live negotiated terms: rate, deliverables, usage rights, exclusivity,
   // payment schedule, kill fee, disclosure requirements
@@ -357,9 +301,10 @@ model Deal {
   invoices     Invoice[]
   fundings     Funding[]
 
-  // Where this deal came from, when it was born of a mutual yes on one of the
-  // two-sided surfaces rather than from Scout. At most one is ever set, and a
-  // deal typed in at /deals/new has neither.
+  // Where this deal came from: a brand picking a creator on its call, or a
+  // creator accepting a brand's interest from the roster. At most one is set.
+  // Deals from before Nspiire was a place brands bring campaigns to have
+  // neither, and were purged — see scripts/ensure-schema.cjs.
   fromApplication CallApplication?
   fromInterest    BrandInterest?
 
@@ -586,11 +531,10 @@ model TermsBenchmark {
 
 /// A brand's LOGIN, deliberately separate from the Brand record.
 ///
-/// Brand rows are created by Scout — 40-odd companies it has researched, most
-/// of which have never heard of Nspiire. Conflating "a company we know about"
-/// with "a paying customer who can sign in" would mean Scout inventing accounts,
-/// and a name collision would hand someone else's profile to whoever signed up
-/// first. A BrandAccount may CLAIM a Brand, and until an operator says so it
+/// A Brand row is a company Nspiire knows about — its name, mark and colours.
+/// Conflating "a company we know about" with "a paying customer who can sign
+/// in" would mean the app inventing accounts, and a name collision would hand
+/// someone else's profile to whoever signed up first. A BrandAccount may CLAIM a Brand, and until an operator says so it
 /// claims nothing.
 model BrandAccount {
   id           String  @id @default(cuid())
@@ -1012,7 +956,7 @@ model CallFit {
   creatorId String
   creator   Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
 
-  /// 0–1, the same scale as Opportunity.fitScore. Read in bands rather than
+  /// 0–1. Read in bands rather than
   /// compared digit by digit — see fitBand() in lib/calls/fit.ts, which is
   /// what actually orders the feed.
   score     Float

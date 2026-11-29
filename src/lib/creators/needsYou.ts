@@ -8,9 +8,13 @@
  * want them, and the only question that matters on arrival is which one.
  *
  * Ordered by what costs the creator most to miss, not by what is newest:
- * money they have not signed off beats words they have not read, which beats
- * brands they have not looked at. A lead that says "four new brands" while a
- * deal sits unapproved is cheerful and wrong.
+ * money they have not signed off beats a brand waiting on an answer, which
+ * beats calls they have not looked at. A lead that says "four calls open"
+ * while a deal sits unapproved is cheerful and wrong.
+ *
+ * Everything here is something a brand brought to Nspiire — a call, an
+ * interest, a deal. Nspiire does not go out and find brands for a creator, so
+ * nothing here promises it does.
  *
  * On the voice: no "I". Where a sentence needs an actor it is Nspiire, and
  * most of them do not need one — a creator is owed what is true, not a
@@ -21,10 +25,6 @@
  */
 export function needsYou(input: {
   firstName: string;
-  /** Brands found, not yet looked at. */
-  toReview: number;
-  /** Drafts written and waiting to be read. */
-  toRead: number;
   /** Deals whose terms need approving, or re-approving after a change. */
   toSign: number;
   /** Brands who asked for this creator and are waiting on an answer. */
@@ -35,13 +35,8 @@ export function needsYou(input: {
    *  why it is counted over a window rather than over all time: a permanent
    *  "you're in" would hijack this line forever. */
   justChosen?: number;
-  /** The brand to lead with, when there is a shortlist to lead. */
-  pick?: string | null;
 }): { lead: string; follow: string } {
-  const {
-    firstName, toReview, toRead, toSign,
-    toAnswer = 0, callsOpen = 0, justChosen = 0, pick = null,
-  } = input;
+  const { firstName, toSign, toAnswer = 0, callsOpen = 0, justChosen = 0 } = input;
   const n = (count: number, one: string, many: string) =>
     `${count} ${count === 1 ? one : many}`;
 
@@ -52,8 +47,8 @@ export function needsYou(input: {
     };
   }
 
-  // A brand asking for them outranks the shortlist: somebody came looking,
-  // which is a better signal and a shorter-lived one.
+  // A brand asking for them outranks an open call: somebody came looking for
+  // THIS creator, which is a better signal and a shorter-lived one.
   if (toAnswer > 0) {
     return {
       lead: `Hi ${firstName}, ${n(toAnswer, "brand", "brands")} asked to work with you.`,
@@ -63,7 +58,7 @@ export function needsYou(input: {
 
   // Picked for a call. Nothing for them to do about it, but it is the best
   // thing that happened this week and leading with anything else would be odd.
-  if (justChosen > 0 && toRead === 0) {
+  if (justChosen > 0) {
     return {
       lead:
         justChosen === 1
@@ -73,16 +68,8 @@ export function needsYou(input: {
     };
   }
 
-  if (toRead > 0) {
-    return {
-      lead: `Hi ${firstName}, ${n(toRead, "email is", "emails are")} written and waiting for you.`,
-      follow: "Change anything you like — nothing goes out but what you approve.",
-    };
-  }
-
-  // Open calls outrank the shortlist. A call is a brand that has already said
-  // what it wants and what it pays and is waiting for an answer; a shortlist
-  // is a brand that has not been asked yet.
+  // A call is a brand that has already said what it wants and what it pays,
+  // and is waiting for an answer.
   if (callsOpen > 0) {
     return {
       lead: `Hi ${firstName}, there ${callsOpen === 1 ? "is" : "are"} ${n(callsOpen, "call", "calls")} open.`,
@@ -90,22 +77,8 @@ export function needsYou(input: {
     };
   }
 
-  // A shortlist with a recommendation on it. Twelve brands and "which ones
-  // look interesting?" is a spreadsheet; a manager says which one they'd do.
-  if (toReview > 0) {
-    return {
-      lead: `Hi ${firstName}, there ${toReview === 1 ? "is" : "are"} ${n(toReview, "brand", "brands")} worth a look.`,
-      follow:
-        toReview === 1
-          ? "Does it look interesting?"
-          : pick
-            ? `If you only do one, start with ${pick}.`
-            : "Which ones look interesting?",
-    };
-  }
-
   return {
     lead: `Hi ${firstName}, nothing needs you right now.`,
-    follow: "Nspiire keeps looking, and tells you when something is worth your time.",
+    follow: "New campaign calls land in your feed the moment brands post them.",
   };
 }
