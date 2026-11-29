@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireOperator } from "@/lib/auth/operator";
 import { DealTermsSchema } from "@/lib/deals/terms";
-import { adviseForOpportunity, windowsFor } from "@/lib/deals/opportunityTerms";
+import { adviseOpeningTerms, windowsFor } from "@/lib/deals/openingTerms";
 import { verifyAndStore } from "@/lib/content/verify";
 import { payLine } from "@/lib/calls/match";
 
@@ -15,11 +15,11 @@ import { payLine } from "@/lib/calls/match";
  * Both two-sided surfaces used to end in a status and nothing else: a chosen
  * hand on a call, an accepted interest from the roster. Both of them tell the
  * other side that terms will come back to them — and nothing carried that
- * out. The deal had to be typed in by hand at /deals/new by an operator with
- * no way of knowing one was owed.
+ * out.
  *
- * Deal creation stays operator-gated here, which is how every other deal in
- * this product is born (createDeal, approveOpportunity). This is the button
+ * These are the only two ways a deal is born now: Nspiire is a place brands
+ * bring campaigns to, not an agency finding brands for creators, so there is
+ * no other door. Creation stays operator-gated. This is the button
  * the dashboard queue needed, not an automation: converting on the brand's
  * click would make a brand's tap the thing that writes a creator's price, and
  * the price a call advertises and the price the advisor reaches are frequently
@@ -56,7 +56,7 @@ async function brandFor(account: {
 
   const brand = await prisma.brand.upsert({
     where: { name: account.companyName },
-    // Don't clobber anything Scout already learned about this brand.
+    // Don't clobber anything already known about this brand (its mark, colour).
     update: { website: account.website || undefined },
     create: { name: account.companyName, website: account.website || null },
   });
@@ -68,17 +68,11 @@ async function brandFor(account: {
 }
 
 /**
- * Opening terms for a deal that was never an Opportunity.
+ * Opening terms for a new deal, from the same advisor every deal uses, so one
+ * price follows a creator through the product.
  *
- * The same advisor call the creator's own page and approveOpportunity use, so
- * one price follows a creator through the product instead of two code paths
- * reaching different figures.
- *
- * `provenance` goes FIRST in the notes, ahead of the advisor's reasoning, and
- * that ordering is load-bearing: the creator's deal card shows "same as I
- * showed you before you approved the outreach" only when notes begin with the
- * advisor's own line. A call-derived deal was never shown to the creator at
- * any price, so it must not claim it was.
+ * `provenance` goes FIRST in the notes, ahead of the advisor's reasoning, so
+ * whoever reads the deal sees where it came from before how it was priced.
  */
 async function openingTerms(
   creator: {
@@ -89,7 +83,7 @@ async function openingTerms(
   },
   input: { format: string; deliverables: string; provenance: string[] },
 ) {
-  const advice = await adviseForOpportunity(prisma, {
+  const advice = await adviseOpeningTerms(prisma, {
     creator,
     social: creator.socials[0] ?? null,
     format: input.format,
@@ -189,8 +183,7 @@ export async function convertHand(form: FormData): Promise<void> {
  * Unlike a call there is no format and no advertised money here — the brand
  * asked, the creator said yes, and what the work actually is has not been
  * agreed. So the format is left blank and the advisor returns no figure, which
- * is honest: the terms get filled in as the conversation happens, exactly as
- * /deals/new says.
+ * is honest: the terms get filled in as the conversation happens.
  */
 export async function convertInterest(form: FormData): Promise<void> {
   await requireOperator();

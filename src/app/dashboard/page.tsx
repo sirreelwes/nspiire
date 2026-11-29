@@ -21,10 +21,9 @@ export const dynamic = "force-dynamic";
  *  requests plus a possible token refresh. */
 export const maxDuration = 60;
 
-/** The four approval gates from ApprovalPolicySchema. The last two are
+/** The approval gates from ApprovalPolicySchema. The last two are
  *  hard rules — no creator setting turns them off. */
 const GATES = [
-  { key: "gateFirstOutreach", label: "First outreach to a brand", locked: false },
   { key: "gateOutsideGuardrails", label: "Anything outside guardrails", locked: true },
   { key: "gateContractSend", label: "Sending a contract", locked: false },
   { key: "gateMoney", label: "Money moving", locked: true },
@@ -78,8 +77,8 @@ async function load() {
           include: { brand: true, creator: true },
         }),
         // Audience numbers live here now rather than on the creator's own page:
-        // that page is a handshake, and a wall of stats above the shortlist made
-        // it a report instead of a conversation.
+        // that page is a handshake, and a wall of stats above the calls made it
+        // a report instead of a conversation.
         prisma.creator.findMany({
           orderBy: { name: "asc" },
           include: { socials: true },
@@ -619,11 +618,9 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
               </ul>
             ) : (
               <p className="px-5 py-4 text-base text-neutral-500">
-                No deals yet. Scout is warming up —{" "}
-                <Link href="/deals/new" className="underline underline-offset-4">
-                  add one by hand
-                </Link>{" "}
-                in the meantime.
+                No deals yet. A deal starts when a brand picks a creator on
+                one of its calls, or a creator says yes to a brand that asked
+                for them.
               </p>
             )}
           </div>

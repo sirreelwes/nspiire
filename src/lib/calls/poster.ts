@@ -183,8 +183,8 @@ export function callMeta(call: {
  *
  * Deliberately shallow — a word match on the niche, nothing more. It only
  * decides the ORDER of the feed and whether a card carries a "for you" mark,
- * so being wrong costs a creator one scroll. Anything cleverer belongs in
- * Scout, where it can be checked against evidence.
+ * so being wrong costs a creator one scroll. The considered judgement is
+ * Casting's (lib/agents/casting.ts).
  */
 export function looksRelevant(
   call: { title: string; looking: string; format: string | null },

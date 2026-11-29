@@ -11,7 +11,6 @@ import {
   ErrorBanner,
   NotConnected,
   StateBadge,
-  primaryBtn,
 } from "@/app/deals/ui";
 
 export const dynamic = "force-dynamic";
@@ -54,9 +53,6 @@ export default async function DealsPage(props: PageProps<"/deals">) {
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           Deals
         </h1>
-        <Link href="/deals/new" className={primaryBtn}>
-          New deal
-        </Link>
       </div>
 
       <ErrorBanner message={typeof error === "string" ? error : undefined} />

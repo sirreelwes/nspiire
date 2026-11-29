@@ -5,9 +5,8 @@ import type { AgentResult } from "./types";
 /**
  * Casting — reads an open call and says who it is for.
  *
- * Scout works outward: given a creator, go and find brands. Casting works
- * inward on demand that already exists: given a creator and the calls brands
- * have written, how close is each one to what this person actually makes. It
+ * Casting works on demand that already exists inside Nspiire: given a creator
+ * and the calls brands have written, how close is each one to what this person actually makes. It
  * is the judgement the feed used to make by looking for a shared word, which
  * misses a skincare call for a beauty creator and matches a "beauty sleep"
  * mattress call that is nothing to do with them.
@@ -18,7 +17,7 @@ import type { AgentResult } from "./types";
  * reasons lib/deals/advisor.ts sets out at length. Casting answers "is this
  * theirs", which is a judgement, and leaves "what is it worth", which is not.
  *
- * Unlike Scout there is no approval gate, because nothing leaves the building:
+ * There is no approval gate, because nothing leaves the building:
  * a run writes CallFit rows, which order one creator's own feed. No brand is
  * told, no email is drafted, nothing is hidden from the feed either way. The
  * cost of being wrong is one scroll, which is why it can run unattended.
@@ -27,7 +26,7 @@ import type { AgentResult } from "./types";
 export const CallFitSchema = z.object({
   /** The call this is about — one of the ids that was sent, never a new one. */
   callId: z.string(),
-  /** 0–1, the same scale as Scout's fitScore. */
+  /** 0–1. */
   score: z.number().min(0).max(1),
   /**
    * Why, in one line the creator would find useful. Shown to them when they
@@ -110,10 +109,8 @@ export async function runCasting(
 
   let parsed;
   try {
-    // Medium rather than Scout's high. Scout is inventing a shortlist out of
-    // what it knows about the world; this is a dozen short judgements about
-    // text it was handed, and it runs on every feed load that finds something
-    // unjudged.
+    // Medium effort: this is a dozen short judgements about text it was
+    // handed, and it runs on every feed load that finds something unjudged.
     parsed = await askStructured(SYSTEM, user, CastingOutputSchema, {
       effort: "medium",
     });
@@ -142,7 +139,7 @@ export async function runCasting(
     if (!call || seen.has(fit.callId)) continue;
     seen.add(fit.callId);
 
-    // The guardrail in code as well as in the prompt, on Scout's reasoning: a
+    // The guardrail in code as well as in the prompt: a
     // model told not to recommend a blocked brand mostly won't, and "mostly"
     // is not a guardrail. Matched on the company name only — the call's own
     // words are a paragraph of prose, and "no alcohol" would knock out a call

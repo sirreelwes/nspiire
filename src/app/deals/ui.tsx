@@ -102,8 +102,8 @@ export function centsToInput(cents: number | null): string {
 }
 
 /**
- * The terms editor. Shared by /deals/new and the deal page so both submit
- * exactly the field names `termsFromForm()` in actions.ts reads.
+ * The terms editor on the deal page. Submits exactly the field names
+ * `termsFromForm()` in actions.ts reads.
  */
 export function TermsFields({
   formats,

@@ -51,7 +51,7 @@ test("a brand with no published address says so rather than guessing", () => {
   }
 });
 
-test("the draft obeys Pitch's rules", () => {
+test("the draft obeys the house rules for a first email", () => {
   for (const t of TARGETS) {
     const body = compose(t);
     assert.doesNotMatch(body, /!/, `${t.slug}: exclamation mark`);

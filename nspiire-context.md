@@ -9,14 +9,28 @@ remembered. Where something is uncertain or came from an earlier session it says
 so. **[Coverage](#what-this-file-does-not-cover)** at the bottom lists what was
 never opened.
 
+> **29 November 2026 — the model changed.** Nspiire no longer searches the web
+> for brands and pitches them on a creator's behalf. It is a place **brands
+> bring their campaigns to**, looking for creators to work with. Brands post
+> calls; creators find them and raise a hand; brands can also search the roster
+> inside Nspiire and ask for a creator. Scout, Pitch, Negotiator, Counsel,
+> Books and the orchestrator were deleted, along with `Opportunity`, `Contact`,
+> `Brand.sponsorSignals`, `/deals/new` and the deals that came out of the old
+> pipeline (`scripts/ensure-schema.cjs`). A deal is now only ever born from a
+> chosen hand on a call or an accepted brand interest. Sections below have been
+> corrected where that change made them wrong; anything else written about
+> Iris or the landing page predates later sessions too.
+
 ---
 
 ## 1. The product in one page
 
-Nspiire is an end-to-end agent for social media creators — the thing a human
-manager or agent would do, as software. It finds brand partners, runs outreach
-and negotiation, assembles contracts, tracks the money, and advises on realistic
-deal terms from accumulated deal data.
+Nspiire is a place brands bring their campaigns to, looking for creators to
+collaborate with. A brand posts a call — what it wants, what it pays, the
+audience it needs — and creators find it and put themselves forward. Brands can
+also search the creator roster inside Nspiire and ask for someone directly.
+When a brand picks a creator, Nspiire runs the deal: terms priced from
+accumulated deal data, funding held at Stripe, content review, and payout.
 
 The agent has a name and a face: **Iris**. She is deliberately illustrated rather
 than photographed, so nobody believes a person in an office is reading their
@@ -51,7 +65,8 @@ where the back door was. It was removed for that reason.
 
 ```
 /                        marketing
-/creator                 creator home (shortlist, deals, inbound, roster toggle)
+/campaigns, /campaigns/[id]  public campaign calls ("Get Nspiired" lands here)
+/creator                 creator home (deals, calls picked for, inbound, roster toggle)
 /creator/login
 /creator/set-password    invite acceptance, single-use token, 7-day expiry
 /creator/calls           the open-calls feed
@@ -66,7 +81,7 @@ where the back door was. It was removed for that reason.
 /music                   managers' and labels' door
 /login                   operator
 /dashboard               operator
-/deals, /deals/new, /deals/[id]
+/deals, /deals/[id]
 /creators, /creators/invite, /creators/[id]
 /brands                  operator: the interest list and membership decisions
 /calls                   operator: the review queue for pending calls
@@ -90,21 +105,20 @@ where the back door was. It was removed for that reason.
   OAuth token fields, `lastSyncedAt`. Unique on `[platform, handle]`
 - **Platform** enum — INSTAGRAM, TIKTOK, YOUTUBE, X, FACEBOOK, SNAPCHAT, TWITCH, OTHER
 
-**Brands and opportunities**
+**Brands**
 
-- **Brand** — `name` (unique), `category`, `summary`, `sponsorSignals`,
-  `relationshipNotes`
-- **Contact** — per brand; `source` records where it was found. Not model-generated
-- **Opportunity** — the pre-deal object. `fitScore` (0–1), `rationale`,
-  `evidence`, `suggestedFormat`, plus the drafted email
-  (`draftSubject`, `draftBody`, `draftGeneratedAt`, `draftApprovedAt`).
-  Unique on `[creatorId, brandId]`
-- **OpportunityStatus** — SOURCED, QUALIFIED, REJECTED, CONVERTED
+- **Brand** — `name` (unique), `category`, `summary`, `relationshipNotes`, and
+  the brand's own mark and colours (`logoSvg`, `theme*`). A company Nspiire
+  knows about; a `BrandAccount` is the login that may claim one.
+- *(Removed 29 Nov: `Opportunity`, `OpportunityStatus`, `Contact`,
+  `Brand.sponsorSignals` — the old web-sourcing pipeline.)*
 
 **Deals**
 
 - **Deal** — `state`, `terms` (Json), `termsApprovedAt`,
-  `termsApprovedFingerprint`, `creatorTermsNote`
+  `termsApprovedFingerprint`, `creatorTermsNote`. Born only from a chosen
+  `CallApplication` or an accepted `BrandInterest` (`fromApplication` /
+  `fromInterest`)
 - **DealTransition** — append-only log: `fromState`, `toState`, `actor`,
   `termsSnapshot`, `note`
 - **Interaction** — `channel`, `direction`, `actor`, `subject`, `body`, `approval`
@@ -134,38 +148,22 @@ where the back door was. It was removed for that reason.
 
 ---
 
-## 4. The agent roster
+## 4. The agents
 
-`src/lib/agents/`. Each returns `AgentResult<T>` carrying an optional
-`needsApproval: { gate, reason }` and an optional `escalation: { reason }`.
+`src/lib/agents/`. What is left is one model-backed helper and the shared
+types:
 
 | Agent | File | Job |
 |---|---|---|
-| Scout | `scout.ts` | Brand discovery and fit scoring, grounded in synced metrics. Returns `needsApproval` **unconditionally** |
-| Pitch | `pitch.ts` | Drafts the outreach email in the creator's voice. Email-first (cleaner legally and technically than DMs) |
-| Negotiator | `negotiator.ts` | In-thread negotiation inside guardrails. Returns a recommended action of reply / accept / counter / escalate |
-| Counsel | `counsel.ts` | Contract assembly and inbound redlining. Document automation, **not** legal advice |
-| Books | `books.ts` | Invoicing and payment tracking. Scaffolding only — see §11 |
-| Orchestrator | `orchestrator.ts` | Routing and the approval queue. In-process dispatcher for now |
-| Trends | *(declared, no file)* | `AgentName` includes `"trends"` but there is no `trends.ts` |
+| Casting | `casting.ts` | Reads open calls against a creator and scores fit (`CallFit` rows), ordering that creator's own feed. A search inside Nspiire — nothing leaves the building, no brand is told |
 
 `claude.ts` is the Claude API helper (`ask` and `askStructured`).
+`types.ts` holds the guardrail and approval-policy schemas and `AgentResult`.
 
-**Scout never invents contact details.** A name and a category can be verified by
-a human in a minute; an email address gets sent to a stranger. Contacts come from
-research, not from a model.
-
-**Pitch's rules**, from its system prompt: two short paragraphs at most then one
-clear ask; exactly one concrete audience number, taken from the stats line it was
-given and never invented or rounded; a specific reason why *this* brand and *this*
-creator; plain English, no "I hope this finds you well", no hype, no emoji, no
-exclamation marks; no promised results or reach figures.
-
-**Counsel always includes** deliverables, usage rights with a defined window,
-exclusivity scope and window, payment schedule, kill fee, and FTC disclosure
-obligations. It flags perpetual or undefined usage rights, broad or long
-exclusivity, payment terms past net-45, unlimited revisions, moral-rights
-waivers, and non-mutual termination.
+Scout (web brand discovery), Pitch (outreach drafting), Negotiator, Counsel,
+Books and the orchestrator were deleted on 29 November 2026. The operator's
+own invitation list for brands is `/outreach` (`src/lib/outreach/`), which
+brings brands onto Nspiire to post campaigns; it is not a creator's pitch.
 
 ---
 
@@ -175,7 +173,7 @@ From `README.md` and enforced in code:
 
 1. **Every deal state change goes through `transition()` and is logged.** That
    append-only `DealTransition` log is the training data for the terms advisor.
-2. **The Negotiator can never auto-accept terms outside guardrails.**
+2. **Nothing accepts terms outside guardrails automatically.**
    `gateOutsideGuardrails` and `gateMoney` cannot be disabled.
 3. **Contracts never send without human sign-off.**
 4. **The MVP never holds funds** — money-transmitter risk.
@@ -184,8 +182,9 @@ From `README.md` and enforced in code:
 
 ## 6. Deal lifecycle
 
-`src/lib/deals/stateMachine.ts`. Eleven states; `sourced → qualified` happen on
-the Opportunity before a Deal exists. A Deal is born at `PITCHED`.
+`src/lib/deals/stateMachine.ts`. Eleven states. A Deal is born at `PITCHED`,
+when an operator converts a chosen hand on a call or an accepted brand
+interest (`src/app/dashboard/actions.ts`).
 
 ```
 PITCHED ──→ NEGOTIATING ──→ TERMS_AGREED ──→ CONTRACT_SENT ──→ SIGNED
@@ -203,8 +202,8 @@ LOST is reachable from PITCHED, NEGOTIATING, TERMS_AGREED and CONTRACT_SENT.
 compares `termsApprovedFingerprint` against a fresh `termsFingerprint(...)` of
 the current terms. Approve a deal, then change the money, and the approval is
 stale rather than riding along. The check lives at the single choke point every
-path goes through — UI, agents and scripts alike — so Counsel cannot send a
-contract the creator never saw.
+path goes through — UI and scripts alike — so nothing can send a contract
+the creator never saw.
 
 **The benchmark write.** On `→ PAID` it writes an anonymised `TermsBenchmark`
 row inside the same transaction. The moat feeds itself. `followerBand()` buckets
@@ -238,9 +237,8 @@ Four bases, in descending order of trust:
 `floorCents`, `rateCardCents`, a `confidence`, and `reasoning[]` written for the
 operator and the deal log.
 
-`creatorAdvice.ts` is a separate, pure function that rewrites that into two or
-three sentences for the creator — no mechanism, no mention of the pivot or the
-cap. Worth knowing these are two different voices over the same numbers.
+`openingTerms.ts` (`adviseOpeningTerms`) is how a new deal gets its opening
+price, for both call-born and interest-born deals.
 
 ### Metrics
 
@@ -269,17 +267,17 @@ guessing is worse than not having them.
 `maxExclusivityDays` (0), `doNotWorkWith` (absolute, matches brand name or
 category), `offeredFormats`.
 
-**ApprovalPolicy** — all four default true:
+**ApprovalPolicy** — all default true (`gateFirstOutreach` was removed with
+the outreach pipeline):
 
 | Gate | Can be disabled? |
 |---|---|
-| `gateFirstOutreach` | yes, as trust builds |
 | `gateOutsideGuardrails` | **no** |
 | `gateContractSend` | yes |
 | `gateMoney` | **no** |
 
 `src/lib/deals/guardrails.ts` is the check behind the gate. It lives there rather
-than in the Negotiator so the dashboard, the approval queue and the agent all
+than anywhere else so the dashboard and every deal path
 decide "outside guardrails" the same way. It is "deliberately dumb and total: no
 model call, no judgement, just comparisons."
 
@@ -300,13 +298,10 @@ the repo. Notes worth keeping:
 - Sections render in the order the greeting prioritises them, and an empty
   section is not rendered at all. "An empty 'Your deals' box above the one thing
   that needs doing is furniture."
-- `SHORTLIST_BATCH = 3`. Scout returns four a run, but three runs showed twelve
-  brands with two buttons each. "Three is a choice; twelve is a spreadsheet."
-  The rest wait behind "show me three more".
-- `irisGreeting()` in `Iris.tsx` is pure and ordered by what costs the creator
-  most to miss: money unsigned → brands who asked → emails unread → shortlist.
-  "A greeting that leads with 'four new brands' while a deal sits unapproved is
-  cheerful and wrong."
+- `needsYou()` in `src/lib/creators/needsYou.ts` is pure and ordered by what
+  costs the creator most to miss: money unsigned → brands who asked → picked
+  for a call → calls open. (It replaced `irisGreeting()`; the shortlist and
+  drafted-email branches went with Scout and Pitch.)
 - The creator's own stats deliberately do **not** live on this page. It is
   "which of these look interesting", and a wall of stats makes it a report
   instead of a conversation.
@@ -314,8 +309,6 @@ the repo. Notes worth keeping:
   It used to ask nine. The negotiating rules sit behind one press with the
   defaults spelled out, "so leaving them alone is a decision rather than an
   omission."
-- `maxDuration = 300` on the page, because Pitch drafts from a server action and
-  a model call outruns the platform's default function limit.
 
 ---
 
@@ -418,15 +411,11 @@ The honest list. Each of these is a real gap, not a rough edge.
 
 | Area | State |
 |---|---|
-| **Sending email** | Nothing in the codebase can send. Pitch drafts, the creator approves the exact words, and the operator sends by hand. Deliberate for now |
-| **Inbound email → Negotiator** | Not wired. The orchestrator note says "Later: proper job queue + inbound-email webhook ingestion" |
-| **Payments** | `books.ts` is deterministic scaffolding. `TODO(cardpointe)`: gateway auth, hosted payment link / ACH invoice, webhook → record-payment → `INVOICED → PAID` |
+| **Sending email** | Nothing in the codebase can send. `/outreach` drafts invitations to brands and the operator sends by hand. Deliberate for now |
+| **Payments** | Funding runs through Stripe (`src/lib/money/`); see `stripe-runbook.md` |
 | **E-sign** | Vendor TBD |
-| **Trends agent** | Declared in `AgentName`, no implementation |
-| **Chosen applicant → Deal** | Choosing on a call sets the application status and stops there |
-| **Contacts** | `Contact` rows are manual by design; Scout will not generate them |
+| **Chosen applicant → Deal** | Converted by an operator from the dashboard queue, not automatically |
 | **Audience demographics** | Not available from TikTok's Display API; deliberately absent rather than guessed |
-| **Orchestrator** | In-process dispatcher with an in-memory approval array, not a durable queue |
 
 ---
 
@@ -608,6 +597,6 @@ pages for brands and calls.
 `src/lib/brands/*`; `src/lib/tiktok/*`; `/creator/calls/[id]`;
 `src/components/CallPoster.tsx` and `FormGate.tsx`; `/terms` and `/privacy`;
 the migration history; both `scripts/*.cjs`; and `src/lib/deals/`
-`marketRates.ts`, `opportunityTerms.ts` and `terms.ts` beyond their signatures.
+`marketRates.ts`, `openingTerms.ts` and `terms.ts` beyond their signatures.
 
 There are no tests in this repo.

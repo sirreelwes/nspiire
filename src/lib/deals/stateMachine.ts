@@ -27,8 +27,8 @@ export type DealState =
 /**
  * Deal state machine — blueprint §4.
  *
- * sourced → qualified happen on Opportunity (pre-deal). A Deal is born at
- * PITCHED. Every transition MUST go through `transition()` so it is logged
+ * A Deal is born at PITCHED, when a brand picks a creator on its call or a
+ * creator accepts a brand's interest. Every transition MUST go through `transition()` so it is logged
  * to DealTransition — that append-only log is the training data for the
  * deal-terms advisor (P4).
  */
@@ -71,7 +71,7 @@ export function canTransition(from: DealState, to: DealState): boolean {
 export interface TransitionInput {
   dealId: string;
   to: DealState;
-  actor: string; // "scout" | "pitch" | "negotiator" | "counsel" | "books" | `human:${id}`
+  actor: string; // who moved it, e.g. `human:${id}`
   note?: string;
 }
 

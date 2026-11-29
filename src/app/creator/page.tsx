@@ -12,17 +12,11 @@ import {
   termsApprovalIsCurrent,
 } from "@/lib/deals/terms";
 import { STATE_LABELS } from "@/lib/deals/labels";
-import { adviseForOpportunity, windowsFor } from "@/lib/deals/opportunityTerms";
-import { adviceForCreator } from "@/lib/deals/creatorAdvice";
-import type { TermsAdvice } from "@/lib/deals/advisor";
 import type { DealState } from "@/lib/deals/stateMachine";
 import {
   creatorAcceptBrand,
-  creatorApproveOutreach,
   creatorApproveTerms,
   creatorDeclineBrand,
-  creatorDeclineOutreach,
-  creatorPreviewOutreach,
   creatorRequestTermsChanges,
   refreshPayoutStatus,
   setRosterListing,
@@ -48,26 +42,8 @@ import { CreatorSetupForm } from "./setup-form";
 
 export const dynamic = "force-dynamic";
 
-/* Pitch drafts the outreach email from this page's server action, and a model
-   call outruns the platform's default function limit — the same abort that
-   killed "Find brand partners". */
-export const maxDuration = 300;
-
-/**
- * How many brands are put in front of a creator at once.
- *
- * Scout already returns four a run, but that only caps what gets ADDED: three
- * runs and the page showed twelve, every one with two buttons. Three is a
- * choice; twelve is a spreadsheet. The rest wait behind "show me three more",
- * so nothing is hidden for good — it is just not all shouted at once.
- */
-const SHORTLIST_BATCH = 3;
-
 /** What went wrong, said plainly and without blaming the creator. */
 const ERRORS: Record<string, string> = {
-  draft: "That email couldn't be written just now. Give it a minute and try again.",
-  nodraft: "That one needs an email written before you can approve it.",
-  empty: "The subject and the message both need something in them.",
   rate: "At least one format needs a number that can be read — nothing saved.",
 };
 
@@ -81,7 +57,7 @@ const ERRORS: Record<string, string> = {
  * roster.
  *
  * Sections appear in the order the greeting prioritises them — money to sign
- * off, brands who asked, emails to read, then the shortlist — and a section
+ * off, calls they were picked for, brands who asked, then open calls — and a section
  * with nothing in it is not rendered. An empty "Your deals" box above the one
  * thing that needs doing is furniture.
  */
@@ -89,8 +65,6 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
   const creator = await requireCreator();
   const {
     error,
-    show,
-    skipped,
     rates: saved,
     payout,
     tiktok,
@@ -98,7 +72,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
 
   const now = new Date();
 
-  const [socials, deals, inbound, opportunities, openCalls, chosen] = await Promise.all([
+  const [socials, deals, inbound, openCalls, chosen] = await Promise.all([
     prisma.socialAccount.findMany({ where: { creatorId: creator.id } }),
     prisma.deal.findMany({
       where: { creatorId: creator.id },
@@ -109,14 +83,6 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
       where: { creatorId: creator.id, status: "SENT" },
       include: { brandAccount: true, brief: true },
       orderBy: { createdAt: "desc" },
-    }),
-    // SOURCED = waiting on the creator. QUALIFIED = they said yes and it is
-    // now with their manager. Both are loaded, so approving something does not
-    // make it vanish with no trace of what they decided.
-    prisma.opportunity.findMany({
-      where: { creatorId: creator.id, status: { in: ["SOURCED", "QUALIFIED"] } },
-      include: { brand: true },
-      orderBy: [{ fitScore: "desc" }, { createdAt: "desc" }],
     }),
     // Calls this creator has not answered. The feed itself is /creator/calls;
     // what sits here is the top of it, because a creator who never finds that
@@ -155,60 +121,9 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
   const primary = socials[0];
 
   // An invite carries only a name and an email, so a new account has no niche,
-  // no handle and no rate card — nothing Scout or the advisor can run on.
+  // no handle and no rate card — nothing the calls or the advisor can run on.
   // Showing an empty dashboard would just be a dead end.
   const needsSetup = !creator.niche || !primary;
-
-  // Three piles. Drafted emails are the ones actually waiting on a decision,
-  // so they come first; the shortlist is what is being proposed; approved ones
-  // are out of the creator's hands and only kept for the record.
-  const toRead = opportunities.filter((o) => o.status === "SOURCED" && !!o.draftBody);
-  const shortlist = opportunities.filter((o) => o.status === "SOURCED" && !o.draftBody);
-  const approved = opportunities.filter((o) => o.status === "QUALIFIED");
-
-  // ?show=6 widens the batch. Clamped so a hand-edited URL cannot do anything
-  // the button could not.
-  const requested = Number(typeof show === "string" ? show : SHORTLIST_BATCH);
-  const limit = Math.min(
-    shortlist.length,
-    Math.max(
-      SHORTLIST_BATCH,
-      Number.isFinite(requested) ? Math.ceil(requested / SHORTLIST_BATCH) * SHORTLIST_BATCH : SHORTLIST_BATCH,
-    ),
-  );
-  const shown = shortlist.slice(0, limit);
-  const remaining = shortlist.length - shown.length;
-  const pick = shortlist[0] ?? null;
-
-  // What to ask for. The advisor prices the CREATOR — rate card,
-  // floor, engagement — so the number depends only on the format, and one
-  // call per distinct format covers every card. Computed here so the creator
-  // sees the number BEFORE approving outreach; approveOpportunity writes the
-  // same figure, from the same function, onto the deal later.
-  const formats = [...new Set([...toRead, ...shown].map((o) => o.suggestedFormat ?? ""))];
-  const adviceByFormat = new Map<string, TermsAdvice>(
-    await Promise.all(
-      formats.map(
-        async (format) =>
-          [
-            format,
-            await adviseForOpportunity(prisma, { creator, social: primary, format }),
-          ] as const,
-      ),
-    ),
-  );
-  const windows = windowsFor(creator.guardrails);
-
-  // When every brand on show would get the same ask, say it once above the
-  // list instead of printing the same big number on every card. Per-card
-  // figures come back the moment they differ.
-  const shownAdvice = shown.map((o) => adviceByFormat.get(o.suggestedFormat ?? ""));
-  const oneFormat = shown.length > 0 && formats.length === 1 ? shown[0].suggestedFormat ?? "" : null;
-  const oneAmount =
-    shownAdvice.length > 0 &&
-    shownAdvice.every((a) => a && a.amountCents != null && a.amountCents === shownAdvice[0]!.amountCents)
-      ? shownAdvice[0]!.amountCents
-      : null;
 
   // The same price match the feed makes — reachesFloor() against this
   // creator's own floor. It has to be the same set here, or the greeting
@@ -258,8 +173,6 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
 
   const greeting = needsYou({
     firstName: creator.name.split(" ")[0],
-    toReview: shortlist.length,
-    toRead: toRead.length,
     toSign: deals.filter((d) => !termsApprovalIsCurrent(d)).length,
     toAnswer: inbound.length,
     callsOpen: reachable.length,
@@ -268,7 +181,6 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
         a.decidedAt != null &&
         now.getTime() - a.decidedAt.getTime() < 7 * 86_400_000,
     ).length,
-    pick: pick ? brandName(pick.brand.name) : null,
   });
 
   // Back from the TikTok round trip, which is a redirect and not a form, so
@@ -289,9 +201,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
     tiktokAside ??
     (typeof error === "string" && ERRORS[error]
       ? ERRORS[error]
-      : typeof skipped === "string" && skipped
-        ? `Okay — ${skipped} skipped.`
-        : saved
+      : saved
           ? "Saved. That's the line Nspiire holds, and the calls here follow it."
           : payout === "ready"
             ? "Stripe says you're all set. You get paid the moment a post is verified."
@@ -373,8 +283,8 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
             </Section>
           )}
 
-          {/* Brands who came looking. Distinct from the built shortlist:
-              somebody asked for THEM, which is a different and better signal. */}
+          {/* Brands who came looking: somebody searched the roster and asked
+              for THEM, which is a different and better signal than a call. */}
           {inbound.length > 0 && (
             <Section
               title="Brands who asked for you"
@@ -425,8 +335,7 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
           )}
 
           {/* Brands who said what they wanted before anyone asked them. The
-              creator chooses here, which is why it sits above the shortlist
-              Nspiire assembled. */}
+              creator chooses here. */}
           {callsShown.length > 0 && (
             <Section
               title={reachable.length === 1 ? "A call is open" : "Calls open now"}
@@ -450,194 +359,6 @@ export default async function CreatorHomePage(props: PageProps<"/creator">) {
                     : "See all calls"}
                 </Link>
               </div>
-            </Section>
-          )}
-
-          {/* The email exists: the creator approves the WORDS, and can edit
-              them first. What they submit is what gets stored. This is the
-              one thing on the page that is actually waiting on them, so it
-              sits above the shortlist rather than somewhere inside it. */}
-          {toRead.length > 0 && (
-            <Section
-              title={toRead.length === 1 ? "Read this before it goes" : "Read these before they go"}
-              intro="Change anything you don't like. What goes out is exactly what you approve, nothing else."
-            >
-              <ul className="flex flex-col gap-4">
-                {toRead.map((o) => (
-                  <li
-                    key={o.id}
-                    className="rounded-xl border border-neutral-200 px-5 py-5 dark:border-neutral-800"
-                  >
-                    <p className="text-lg font-medium">{brandName(o.brand.name)}</p>
-                    <p className="mt-1 text-base leading-snug text-neutral-600 dark:text-neutral-300">
-                      {oneLiner(o)}
-                    </p>
-                    <form action={creatorApproveOutreach} className="mt-4">
-                      <input type="hidden" name="opportunityId" value={o.id} />
-                      <label className="flex flex-col gap-2">
-                        <span className="text-sm text-neutral-500">Subject</span>
-                        <input
-                          name="subject"
-                          defaultValue={o.draftSubject ?? ""}
-                          className="rounded-xl border border-neutral-300 px-4 py-3 text-base dark:border-neutral-700 dark:bg-neutral-900"
-                        />
-                      </label>
-                      <label className="mt-3 flex flex-col gap-2">
-                        <span className="text-sm text-neutral-500">Message</span>
-                        <textarea
-                          name="body"
-                          defaultValue={o.draftBody ?? ""}
-                          rows={10}
-                          className="rounded-xl border border-neutral-300 px-4 py-3 text-base leading-snug dark:border-neutral-700 dark:bg-neutral-900"
-                        />
-                      </label>
-                      <div className="mt-4 flex flex-wrap gap-3">
-                        <SubmitButton pending="Approving…">Approve this message</SubmitButton>
-                      </div>
-                    </form>
-                    <form action={creatorDeclineOutreach} className="mt-3">
-                      <input type="hidden" name="opportunityId" value={o.id} />
-                      <input type="hidden" name="brandName" value={brandName(o.brand.name)} />
-                      <button
-                        type="submit"
-                        className="text-sm text-neutral-500 underline underline-offset-4"
-                      >
-                        Actually, skip {brandName(o.brand.name)}
-                      </button>
-                    </form>
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          )}
-
-          <Section
-            title="Brands found for you"
-            intro={
-              shortlist.length === 0
-                ? "Nothing new right now. Nspiire keeps looking."
-                : oneAmount != null
-                  ? `For ${withArticle((oneFormat || "this format").toLowerCase())} the ask is ${formatMoney(oneAmount)}. Nothing is written or sent until you say so.`
-                  : "Nothing is written or sent until you say so."
-            }
-          >
-            {shown.length > 0 && (
-              <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-                {shown.map((o, index) => {
-                  const a = adviceByFormat.get(o.suggestedFormat ?? "");
-                  const priceHere = a && a.amountCents != null && oneAmount == null;
-                  return (
-                    <li key={o.id} className="px-5 py-5">
-                      {index === 0 && (
-                        <p className="mb-1 text-sm font-medium uppercase tracking-[0.16em] text-[var(--logo-accent)]">
-                          Top pick
-                        </p>
-                      )}
-                      <p className="text-lg font-medium">{brandName(o.brand.name)}</p>
-
-                      {/* One line, and only one. A shortlist you have to read
-                          four paragraphs of is a shortlist nobody decides on. */}
-                      <p className="mt-1 text-base leading-snug text-neutral-600 dark:text-neutral-300">
-                        {oneLiner(o)}
-                      </p>
-
-                      {priceHere && (
-                        <p className="mt-3 text-base">
-                          Ask{" "}
-                          <span className="font-semibold tabular-nums">{formatMoney(a!.amountCents)}</span>
-                          {o.suggestedFormat ? ` for ${o.suggestedFormat.toLowerCase()}` : ""}.
-                        </p>
-                      )}
-                      {a && a.amountCents == null && (
-                        <p className="mt-3 text-base text-neutral-500">
-                          No rate set for {o.suggestedFormat || "this format"} yet.
-                        </p>
-                      )}
-
-                      {/* Everything behind the one line — why them, where it
-                          comes from, and how the number was reached — sits
-                          behind one press. */}
-                      <details className="mt-3">
-                        <summary className="cursor-pointer text-base text-neutral-500 underline underline-offset-4">
-                          Why them, and what to ask for
-                        </summary>
-                        {o.rationale && (
-                          <p className="mt-3 text-base leading-snug text-neutral-600 dark:text-neutral-300">
-                            {o.rationale}
-                          </p>
-                        )}
-                        {o.evidence && (
-                          <p className="mt-2 text-sm leading-snug text-neutral-500">
-                            <span className="font-medium">Where this comes from: </span>
-                            {o.evidence}
-                          </p>
-                        )}
-                        {a && (
-                          <p className="mt-3 text-base leading-snug text-neutral-600 dark:text-neutral-300">
-                            {adviceForCreator(a, {
-                              format: o.suggestedFormat ?? "",
-                              usageDays: windows.usageDays,
-                              exclusivityDays: windows.exclusivityDays,
-                            }).join(" ")}
-                          </p>
-                        )}
-                      </details>
-
-                      <div className="mt-4 flex flex-wrap gap-3">
-                        <form action={creatorPreviewOutreach}>
-                          <input type="hidden" name="opportunityId" value={o.id} />
-                          <SubmitButton pending="Writing the email…">Pursue this deal</SubmitButton>
-                        </form>
-                        <form action={creatorDeclineOutreach}>
-                          <input type="hidden" name="opportunityId" value={o.id} />
-                          <input type="hidden" name="brandName" value={brandName(o.brand.name)} />
-                          <SubmitButton variant="secondary" pending="Skipping…">
-                            Not interested
-                          </SubmitButton>
-                        </form>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            {remaining > 0 && (
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <Link
-                  href={`/creator?show=${limit + SHORTLIST_BATCH}`}
-                  className={arch("secondary", "md")}
-                >
-                  Show me {Math.min(SHORTLIST_BATCH, remaining) === 1 ? "one" : Math.min(SHORTLIST_BATCH, remaining) === 2 ? "two" : "three"} more
-                </Link>
-                <span className="text-base text-neutral-500">
-                  {remaining} more when you want {remaining === 1 ? "it" : "them"}.
-                </span>
-              </div>
-            )}
-          </Section>
-
-          {/* Out of the creator's hands. Kept for the record, kept small. */}
-          {approved.length > 0 && (
-            <Section title="With Nspiire now" intro="You said yes to these. Nspiire takes it from here.">
-              <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-                {approved.map((o) => (
-                  <li key={o.id} className="px-5 py-4">
-                    <p className="text-base font-medium">{brandName(o.brand.name)}</p>
-                    {o.draftBody && (
-                      <details className="mt-1">
-                        <summary className="cursor-pointer text-sm text-neutral-500">
-                          See what you approved
-                        </summary>
-                        <p className="mt-2 text-sm font-medium">{o.draftSubject}</p>
-                        <p className="mt-1 whitespace-pre-wrap text-sm leading-snug text-neutral-500">
-                          {o.draftBody}
-                        </p>
-                      </details>
-                    )}
-                  </li>
-                ))}
-              </ul>
             </Section>
           )}
 
@@ -912,10 +633,6 @@ function DealCard({ deal: d }: { deal: DealRow }) {
   // Approved once, then edited: the fingerprint no longer matches and it
   // needs looking at again.
   const stale = !approved && d.termsApprovedAt != null;
-  // A deal born from the advisor still carries its note, and has not been
-  // touched since: these are the same terms the creator saw on the shortlist.
-  const asShown =
-    d.state === "PITCHED" && terms.notes.startsWith("Proposed by the terms advisor");
 
   return (
     <li className="px-5 py-5">
@@ -947,11 +664,6 @@ function DealCard({ deal: d }: { deal: DealRow }) {
           {stale ? (
             <p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-base text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
               These terms changed after you approved them. Have another look.
-            </p>
-          ) : asShown ? (
-            <p className="mb-3 text-base text-neutral-500">
-              Same as what you saw before you approved the outreach. Say yes
-              once more and it goes to them.
             </p>
           ) : null}
           {d.creatorTermsNote && (
@@ -994,41 +706,10 @@ function Term({ label, value }: { label: string; value: string }) {
 /* ----------------------------------------------------------------- copy */
 
 /**
- * Scout sometimes files a brand as "Aroma Academy (wine aroma training kits)".
- * The name is the name; the bracket is a description, and it belongs on the
- * one-liner, not wrapped across two lines above it.
+ * A brand's name, without a bracketed descriptor some older Brand rows carry
+ * after it — "Aroma Academy (wine aroma training kits)" reads as
+ * "Aroma Academy".
  */
 function brandName(name: string): string {
   return name.replace(/\s*\([^)]*\)\s*$/, "").trim() || name;
-}
-
-function brandDescriptor(name: string): string | null {
-  const m = name.match(/\(([^)]*)\)\s*$/);
-  return m ? m[1].trim() : null;
-}
-
-/**
- * The one line under the name. Scout's summary when there is one; the
- * bracketed descriptor from the name when there is not; the first sentence of
- * the rationale as a last resort, for opportunities that predate both.
- */
-function oneLiner(o: {
-  brand: { name: string; summary: string | null };
-  rationale: string | null;
-}): string {
-  if (o.brand.summary) return o.brand.summary;
-  const descriptor = brandDescriptor(o.brand.name);
-  if (descriptor) return descriptor.charAt(0).toUpperCase() + descriptor.slice(1) + ".";
-  return firstSentence(o.rationale);
-}
-
-/** "a dedicated video", "an integration". */
-function withArticle(noun: string): string {
-  return `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
-}
-
-function firstSentence(text: string | null): string {
-  if (!text) return "";
-  const cut = text.match(/^.*?[.!?](\s|$)/);
-  return (cut ? cut[0] : text).trim();
 }

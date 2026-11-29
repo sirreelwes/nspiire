@@ -122,8 +122,9 @@ export function OnboardingForm() {
           You&apos;re set up, {savedName}.
         </h1>
         <p className="mt-3 text-neutral-500">
-          Your rate card and guardrails are saved. Scout can start sourcing
-          brands — nothing goes out to a brand without your approval.
+          Your rate card and guardrails are saved. Campaign calls that fit
+          you are waiting in the feed — nothing reaches a brand until you
+          raise your hand.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link
@@ -194,8 +195,8 @@ export function OnboardingForm() {
                 required
               />
               <p className={hint}>
-                Scout matches brands against this, and it&apos;s how your closed
-                deals get benchmarked.
+                Campaign calls are matched against this, and it&apos;s how your
+                closed deals get benchmarked.
               </p>
             </div>
           </div>

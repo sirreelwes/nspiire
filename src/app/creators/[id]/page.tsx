@@ -1,6 +1,5 @@
 import { ConsoleNav } from "@/components/ConsoleNav";
 import { requireOperator } from "@/lib/auth/operator";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma, hasDatabase } from "@/lib/prisma";
 import { parseGuardrails } from "@/lib/deals/guardrails";
@@ -18,10 +17,7 @@ import {
   primaryBtn,
 } from "@/app/deals/ui";
 import {
-  approveOpportunity,
-  findBrandPartners,
   inviteCreator,
-  rejectOpportunity,
   saveManualMetrics,
   vouchForCreator,
   withdrawCreatorVouch,
@@ -30,15 +26,6 @@ import { accountIsProven, creatorIdentity, provenFirst } from "@/lib/tiktok/iden
 import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
-
-/*
- * Scout runs from this page's server action, and one Claude Opus call with
- * adaptive thinking takes far longer than the platform's default function
- * limit — the production log shows a "Find brand partners" POST returning
- * status 0, an aborted request. Server action duration is governed by the
- * route segment the form lives on, which is this one.
- */
-export const maxDuration = 300;
 
 export default async function CreatorPage(props: PageProps<"/creators/[id]">) {
   await requireOperator();
@@ -60,10 +47,6 @@ export default async function CreatorPage(props: PageProps<"/creators/[id]">) {
     where: { id },
     include: {
       socials: true,
-      opportunities: {
-        include: { brand: true, deal: { select: { id: true } } },
-        orderBy: { fitScore: "desc" },
-      },
     },
   });
   if (!creator) notFound();
@@ -79,14 +62,6 @@ export default async function CreatorPage(props: PageProps<"/creators/[id]">) {
     ...stored,
     followerCount: stored.followerCount ?? primary?.followerCount ?? null,
   };
-  // SOURCED is waiting on the CREATOR, not on the operator. Only QUALIFIED —
-  // the creator has seen the brand and approved outreach — can be converted.
-  const awaitingCreator = creator.opportunities.filter((o) => o.status === "SOURCED");
-  const shortlist = creator.opportunities.filter((o) => o.status === "QUALIFIED");
-  const decided = creator.opportunities.filter(
-    (o) => o.status !== "SOURCED" && o.status !== "QUALIFIED",
-  );
-
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-10 sm:py-14">
       <ConsoleNav current="/creators" />
@@ -315,127 +290,6 @@ export default async function CreatorPage(props: PageProps<"/creators/[id]">) {
               {creator.passwordHash ? "Send a reset link" : "Create invite link"}
             </button>
           </form>
-        </Section>
-
-        <Section title="Brand partners">
-          <form action={findBrandPartners}>
-            <input type="hidden" name="creatorId" value={creator.id} />
-            <button type="submit" className={primaryBtn}>
-              {creator.opportunities.length ? "Find more brands" : "Find brand partners"}
-            </button>
-            <p className={`${hint} mt-2`}>
-              Scout scores fit against {creator.name.split(" ")[0]}&apos;s niche,
-              size and engagement. Four at a time — run it again for four more.
-              Nothing reaches a brand until they approve it in their own account.
-            </p>
-          </form>
-
-          {awaitingCreator.length > 0 && (
-            <div className="mt-6 rounded-xl border border-dashed border-neutral-300 px-4 py-4 dark:border-neutral-700">
-              <p className="text-base font-medium">
-                {awaitingCreator.length} waiting on {creator.name.split(" ")[0]}
-              </p>
-              <ul className="mt-2 flex flex-wrap gap-2">
-                {awaitingCreator.map((o) => (
-                  <li key={o.id} className="text-sm text-neutral-500">
-                    {o.brand.name}
-                  </li>
-                ))}
-              </ul>
-              <p className={`${hint} mt-3`}>
-                They approve outreach from their own sign-in. You cannot price a
-                brand they have not seen.
-              </p>
-            </div>
-          )}
-
-          {shortlist.length > 0 && (
-            <ul className="mt-6 flex flex-col gap-3" aria-label="Approved for outreach">
-              {shortlist.map((o) => (
-                <li
-                  key={o.id}
-                  className="rounded-xl border border-neutral-200 px-4 py-4 dark:border-neutral-800"
-                >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="font-medium">
-                      {o.brand.name}
-                      {o.brand.category && (
-                        <span className="text-neutral-500"> · {o.brand.category}</span>
-                      )}
-                    </span>
-                    <span className="text-xs tabular-nums text-neutral-500">
-                      fit {(o.fitScore * 100).toFixed(0)}%
-                      {o.suggestedFormat ? ` · ${o.suggestedFormat}` : ""}
-                    </span>
-                  </div>
-                  <p className="mt-2 text-sm text-neutral-700 dark:text-neutral-300">
-                    {o.rationale}
-                  </p>
-                  {o.evidence && (
-                    <p className="mt-2 text-xs text-neutral-500">
-                      <span className="uppercase tracking-wide">Evidence · </span>
-                      {o.evidence}
-                    </p>
-                  )}
-                  {o.draftApprovedAt && o.draftBody && (
-                    <details className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 dark:border-neutral-800">
-                      <summary className="cursor-pointer text-sm text-neutral-500">
-                        Approved message — send this to {o.brand.name}
-                      </summary>
-                      <p className="mt-2 text-sm font-medium">{o.draftSubject}</p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm leading-snug text-neutral-600 dark:text-neutral-300">
-                        {o.draftBody}
-                      </p>
-                      <p className={`${hint} mt-2`}>
-                        Approved by {creator.name} on{" "}
-                        {o.draftApprovedAt.toISOString().slice(0, 10)}. Nothing
-                        sends automatically — copy this and send it.
-                      </p>
-                    </details>
-                  )}
-
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <form action={approveOpportunity}>
-                      <input type="hidden" name="creatorId" value={creator.id} />
-                      <input type="hidden" name="opportunityId" value={o.id} />
-                      <button type="submit" className={primaryBtn}>
-                        Approve &amp; price it
-                      </button>
-                    </form>
-                    <form action={rejectOpportunity}>
-                      <input type="hidden" name="creatorId" value={creator.id} />
-                      <input type="hidden" name="opportunityId" value={o.id} />
-                      <button type="submit" className={ghostBtn}>
-                        Not for me
-                      </button>
-                    </form>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {decided.length > 0 && (
-            <ul className="mt-6 divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-              {decided.map((o) => (
-                <li
-                  key={o.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-                >
-                  <span className="truncate">{o.brand.name}</span>
-                  <span className="shrink-0 text-neutral-500">
-                    {o.deal ? (
-                      <Link href={`/deals/${o.deal.id}`} className="underline underline-offset-4">
-                        Deal open
-                      </Link>
-                    ) : (
-                      o.status.toLowerCase()
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
         </Section>
 
         <Section title="Guardrails">

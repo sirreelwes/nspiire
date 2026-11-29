@@ -10,8 +10,6 @@ import type { PublishedDocument } from "@/lib/legal/documents";
 import { parseTerms, termsFingerprint, toCents } from "@/lib/deals/terms";
 import { parseGuardrails } from "@/lib/deals/guardrails";
 import { accountLink, createConnectedAccount, readAccount } from "@/lib/money/stripe";
-import { runPitch } from "@/lib/agents/pitch";
-import { formatCount, formatRate, parseMetrics } from "@/lib/creators/metrics";
 import { requireCreator } from "@/lib/auth/creator";
 import {
   CREATOR_COOKIE,
@@ -266,154 +264,7 @@ export async function creatorSignOut(): Promise<void> {
   redirect("/");
 }
 
-/* ------------------------------------------------- reviewing the shortlist */
-
-/**
- * The creator's decision on a brand their agent found.
- *
- * This is the outreach gate made real. The schema always had QUALIFIED
- * ("human-approved for outreach") but nothing set it — the operator's approve
- * jumped SOURCED straight to CONVERTED and created a deal, so a brand could be
- * pitched without the creator having seen it. Now only the creator moves an
- * opportunity out of SOURCED, and approveOpportunity refuses anything that is
- * not QUALIFIED.
- *
- * Scoped with updateMany and creatorId from the SESSION, never from the form:
- * a mismatched id updates zero rows rather than someone else's shortlist.
- */
-/**
- * Draft the actual email, so the creator approves WORDS rather than a status.
- *
- * Generated on demand — at four brands a run most get declined, and a model
- * call per brand up front is spend on messages nobody sends. The opportunity
- * stays SOURCED: drafting is not deciding.
- */
-export async function creatorPreviewOutreach(form: FormData): Promise<void> {
-  const creator = await requireCreator();
-  const opportunityId = text(form, "opportunityId");
-  if (!opportunityId) redirect("/creator");
-
-  const opp = await prisma.opportunity.findFirst({
-    where: { id: opportunityId, creatorId: creator.id, status: "SOURCED" },
-    include: { brand: true },
-  });
-  if (!opp) redirect("/creator");
-
-  const social = await prisma.socialAccount.findFirst({
-    where: { creatorId: creator.id },
-  });
-  const metrics = parseMetrics(social?.metrics);
-  // Pitch quotes from this line and is told never to invent a number, so the
-  // only figures that can reach a brand are ones we actually measured.
-  const stats = [
-    `${formatCount(social?.followerCount ?? metrics.followerCount)} followers on ${social?.platform ?? "TikTok"}`,
-    metrics.avgViews != null
-      ? `${formatCount(metrics.avgViews)} average views over ${metrics.sampleSize} recent posts`
-      : null,
-    metrics.engagementRateByViews != null
-      ? `${formatRate(metrics.engagementRateByViews)} engagement per view`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
-
-  const result = await runPitch({
-    creator: {
-      name: creator.name,
-      niche: creator.niche ?? "",
-      stats,
-      voiceProfile: (creator.voiceProfile ?? {}) as Record<string, unknown>,
-    },
-    brand: {
-      name: opp.brand.name,
-      category: opp.brand.category,
-      rationale: opp.rationale ?? "",
-    },
-    format: opp.suggestedFormat ?? "",
-  });
-
-  if (result.escalation) redirect("/creator?error=draft");
-
-  await prisma.opportunity.update({
-    where: { id: opp.id },
-    data: {
-      draftSubject: result.output.subject,
-      draftBody: result.output.body,
-      draftGeneratedAt: new Date(),
-      draftApprovedAt: null,
-    },
-  });
-
-  revalidatePath("/creator");
-  redirect("/creator");
-}
-
-/**
- * "Yes, send this." Approves the MESSAGE, not merely the brand.
- *
- * The subject and body come back from the form, so any edit the creator made
- * is what gets stored and what would be sent — approving a draft they then
- * changed would be the same rubber stamp this replaced.
- */
-export async function creatorApproveOutreach(form: FormData): Promise<void> {
-  const creator = await requireCreator();
-  const opportunityId = text(form, "opportunityId");
-  const subject = text(form, "subject").slice(0, 300);
-  const body = text(form, "body").slice(0, 20000);
-  if (!opportunityId) redirect("/creator");
-
-  // A draft must already exist: approving outreach with no message is exactly
-  // the rubber stamp this flow replaced.
-  const opp = await prisma.opportunity.findFirst({
-    where: { id: opportunityId, creatorId: creator.id, status: "SOURCED" },
-    select: { id: true, draftBody: true },
-  });
-  if (!opp || !opp.draftBody) redirect("/creator?error=nodraft");
-  if (!subject || !body) redirect("/creator?error=empty");
-
-  await prisma.opportunity.update({
-    where: { id: opp.id },
-    data: {
-      status: "QUALIFIED",
-      draftSubject: subject,
-      draftBody: body,
-      draftApprovedAt: new Date(),
-    },
-  });
-
-  revalidatePath("/creator");
-  revalidatePath(`/creators/${creator.id}`);
-  redirect("/creator");
-}
-
-/**
- * "No, don't." The brand is named back to them on the way out, so a card
- * disappearing is a decision the creator made rather than something that
- * happened to them. The name comes from the row, not the form.
- */
-export async function creatorDeclineOutreach(form: FormData): Promise<void> {
-  const creator = await requireCreator();
-  const opportunityId = text(form, "opportunityId");
-  if (!opportunityId) redirect("/creator");
-
-  const opp = await prisma.opportunity.findFirst({
-    where: { id: opportunityId, creatorId: creator.id, status: "SOURCED" },
-    select: { id: true, brand: { select: { name: true } } },
-  });
-  if (!opp) redirect("/creator");
-
-  await prisma.opportunity.update({
-    where: { id: opp.id },
-    data: { status: "REJECTED" },
-  });
-
-  revalidatePath("/creator");
-  revalidatePath(`/creators/${creator.id}`);
-  const skipped = opp.brand.name.replace(/\s*\([^)]*\)\s*$/, "").trim();
-  redirect(`/creator?skipped=${encodeURIComponent(skipped)}`);
-}
-
-/* ------------------------------------------------ approving the deal terms */
+/* ----------------------------------------------------------- deal terms */
 
 /**
  * The creator's decision on what a brand is actually paying them.
@@ -479,9 +330,9 @@ export async function creatorRequestTermsChanges(form: FormData): Promise<void> 
  * A creator fills in their own niche, numbers and rates.
  *
  * Invites carry only a name and an email, so this is what turns an empty
- * account into one Scout and the terms advisor can work with: Scout needs the
- * niche, the follower count and the offered formats; the advisor needs the rate
- * card and the floor.
+ * account into one the calls feed and the terms advisor can work with: the feed
+ * needs the niche, the follower count and the offered formats; the advisor
+ * needs the rate card and the floor.
  *
  * The creator entering these rather than the operator is the point — the
  * operator would be filling in someone else's business from memory.

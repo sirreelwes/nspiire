@@ -43,10 +43,12 @@ export default function TermsPage() {
 
       <Section heading="What Nspiire does">
         <p>
-          Nspiire helps social media creators find brand partners and price
-          sponsorship deals. It suggests brands, recommends rates based on your own
-          audience metrics and the rate card you set, drafts outreach, and tracks
-          deals through to payment.
+          Nspiire is a place where brands post campaigns looking for creators
+          to work with, and where creators find those campaigns and put
+          themselves forward. Brands can also search the creators on Nspiire
+          and ask to work with one. Nspiire recommends rates based on your own
+          audience metrics and the rate card you set, and tracks deals through
+          to payment.
         </p>
         <p>
           Nspiire acts on your instructions. It is not your legal representative,

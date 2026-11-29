@@ -39,8 +39,7 @@ export const dynamic = "force-dynamic";
 
 /* The response does not wait on a model, but the `after()` work that scores
    the unjudged pairs runs inside this route's own budget — and the platform's
-   default limit is the same abort that killed "Find brand partners" on
-   /creator. Nothing a creator sees is slower for this; see refreshFits(). */
+   default limit aborts a model call partway. Nothing a creator sees is slower for this; see refreshFits(). */
 export const maxDuration = 300;
 
 /**
@@ -96,7 +95,7 @@ function followerLine(need: number | undefined, platform: Platform): string | nu
  * next load on — which is the right trade: the page staying fast is worth more
  * than one call being in the right place one load earlier.
  *
- * Four at a time for the same reason the shortlist is three: a feed that never
+ * Four at a time: a feed that never
  * ends is a feed nobody finishes, and "show me four more" is one tap.
  *
  * What is NOT here is anything paying under the rate this creator set. That is
@@ -524,14 +523,12 @@ export default async function CreatorCallsPage(props: PageProps<"/creator/calls"
               <Link href="/creator" className="underline underline-offset-4">
                 your account
               </Link>
-              . Nspiire is still going out and finding brands for you either
-              way.
+              . New calls land here as brands post them.
             </p>
           ) : (
             <p className="mt-4 text-lg leading-snug text-neutral-500">
-              Nothing open right now. New calls land here as they come in,
-              and Nspiire is still going out and finding brands for you in the
-              meantime.
+              Nothing open right now. New calls land here the moment brands
+              post them.
             </p>
           )
         ) : (

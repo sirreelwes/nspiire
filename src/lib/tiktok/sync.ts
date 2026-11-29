@@ -83,7 +83,7 @@ function proofFrom(user: { profileDeepLink?: string }) {
 /**
  * Pull the account's current stats and recent posts, derive the metrics, and
  * persist them. followerCount is written to its own column as well as into
- * metrics, because Scout and the terms advisor both read the column.
+ * metrics, because the calls feed and the terms advisor both read the column.
  *
  * It also re-reads the proof, which is how every account connected before
  * these columns existed becomes proven: nothing was backfilled, because
